@@ -800,23 +800,7 @@ def bulk_check_mined(collection) -> dict[str, float]:
     Fetches the full collection in paginated batches (like palace_graph.py)
     since a WHERE-IN filter on thousands of paths is not supported by ChromaDB.
     """
-    mined: dict[str, float] = {}
-    try:
-        total = collection.count()
-        offset = 0
-        while offset < total:
-            batch = collection.get(limit=1000, offset=offset, include=["metadatas"])
-            for meta in batch["metadatas"]:
-                src = meta.get("source_file")
-                mtime = meta.get("source_mtime")
-                if src and mtime is not None:
-                    mined[src] = float(mtime)
-            if not batch["ids"]:
-                break
-            offset += len(batch["ids"])
-    except Exception:
-        logger.warning("bulk_check_mined: partial fetch, %d files loaded", len(mined))
-    return mined
+    pass
 
 
 def prefetch_mined_set(collection, extract_mode: Optional[str] = None) -> set[str]:

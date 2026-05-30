@@ -579,118 +579,12 @@ def cmd_sweep(args):
     metadata, so running both miners may store overlapping content under
     different IDs.
     """
-    from .sweeper import sweep, sweep_directory
-
-    palace_path = os.path.expanduser(args.palace) if args.palace else MempalaceConfig().palace_path
-    target = os.path.expanduser(args.target)
-
-    if os.path.isfile(target):
-        result = sweep(target, palace_path)
-        print(
-            f"  Swept {target}: +{result['drawers_added']} new, "
-            f"{result['drawers_already_present']} already present, "
-            f"{result['drawers_skipped']} skipped (< cursor)."
-        )
-    elif os.path.isdir(target):
-        result = sweep_directory(target, palace_path)
-        print(
-            f"  Swept {result['files_succeeded']}/{result['files_attempted']} "
-            f"files from {target}: +{result['drawers_added']} new, "
-            f"{result['drawers_already_present']} already present, "
-            f"{result['drawers_skipped']} skipped (< cursor)."
-        )
-        failures = result.get("failures") or []
-        if failures:
-            print(
-                f"  WARNING: {len(failures)} file(s) failed to sweep - see stderr / logs for details.",
-                file=sys.stderr,
-            )
-            sys.exit(2)
-    else:
-        print(f"  ERROR: Not a file or directory: {target}", file=sys.stderr)
-        sys.exit(1)
+    pass
 
 
 def cmd_sync(args):
     """Prune drawers whose source files are gitignored, deleted, or moved (#1252)."""
-    from .mcp_server import _wal_log
-    from .palace import MineAlreadyRunning
-    from .sync import sync_palace
-
-    palace_path = os.path.expanduser(args.palace) if args.palace else MempalaceConfig().palace_path
-
-    if not os.path.isdir(palace_path):
-        print(f"\n  No palace found at {palace_path}")
-        return
-    if not os.path.isfile(os.path.join(palace_path, "chroma.sqlite3")):
-        print(f"\n  Palace dir at {palace_path} exists but has no chroma.sqlite3 yet.")
-        print("  Run: mempalace mine <dir>")
-        return
-
-    project_dirs = []
-    if args.dir:
-        project_dirs.append(os.path.expanduser(args.dir))
-    project_dirs.extend(os.path.expanduser(r) for r in args.root)
-    project_dirs = project_dirs or None
-
-    print(f"\n{'=' * 55}")
-    print("  MemPalace Sync — Gitignore-aware drawer prune")
-    print(f"{'=' * 55}")
-    print(f"  Palace:   {palace_path}")
-    if args.wing:
-        print(f"  Wing:     {args.wing}")
-    if project_dirs:
-        for p in project_dirs:
-            print(f"  Project:  {p}")
-    if args.dry_run:
-        print("  Mode:     DRY RUN (no deletions)")
-    else:
-        print("  Mode:     APPLY (deleting drawers)")
-    print(f"{'-' * 55}\n")
-
-    try:
-        report = sync_palace(
-            palace_path=palace_path,
-            project_dirs=project_dirs,
-            wing=args.wing,
-            dry_run=args.dry_run,
-            wal_log=_wal_log,
-        )
-    except MineAlreadyRunning as exc:
-        print(f"mempalace: {exc}", file=sys.stderr)
-        sys.exit(1)
-    except ValueError as exc:
-        print(f"mempalace: {exc}", file=sys.stderr)
-        sys.exit(2)
-    except Exception as exc:
-        print(f"mempalace: sync failed: {exc}", file=sys.stderr)
-        sys.exit(1)
-
-    removed_suffix = "(would remove)" if args.dry_run else "(removed)"
-    print(f"  Scanned:        {report['scanned']}")
-    print(f"  Kept:           {report['kept']}")
-    print(f"  Gitignored:     {report['gitignored']}  {removed_suffix}")
-    print(f"  Missing:        {report['missing']}  {removed_suffix}")
-    print(f"  No source:      {report['no_source']}  (kept)")
-    print(f"  Out of scope:   {report['out_of_scope']}  (kept)")
-
-    by_source = report.get("by_source") or {}
-    if by_source:
-        top = sorted(by_source.items(), key=lambda kv: -kv[1])[:5]
-        label = "Top sources to remove" if args.dry_run else "Top sources removed"
-        print(f"\n  {label}:")
-        for src, n in top:
-            print(f"    {src}  ({n})")
-
-    if args.dry_run:
-        if report["gitignored"] + report["missing"] > 0:
-            print("\n  Re-run with --apply to commit these deletions.")
-    else:
-        print(
-            f"\n  Removed {report['removed_drawers']} drawers, {report['removed_closets']} closets."
-        )
-
-    print(f"\n{'=' * 55}\n")
+    pass
 
 
 def cmd_search(args):
@@ -748,14 +642,7 @@ def cmd_split(args):
 
 def cmd_migrate(args):
     """Migrate palace from a different ChromaDB version."""
-    from .migrate import migrate
-
-    palace_path = os.path.expanduser(args.palace) if args.palace else MempalaceConfig().palace_path
-    migrate(
-        palace_path=palace_path,
-        dry_run=args.dry_run,
-        confirm=getattr(args, "yes", False),
-    )
+    pass
 
 
 def cmd_status(args):
@@ -767,10 +654,7 @@ def cmd_status(args):
 
 def cmd_repair_status(args):
     """Read-only HNSW capacity health check (#1222)."""
-    from .repair import status as repair_status
-
-    palace_path = os.path.expanduser(args.palace) if args.palace else MempalaceConfig().palace_path
-    repair_status(palace_path=palace_path)
+    pass
 
 
 def cmd_repair(args):
@@ -1003,25 +887,7 @@ def cmd_instructions(args):
 
 def cmd_mcp(args):
     """Show how to wire MemPalace into MCP-capable hosts."""
-    base_server_cmd = "mempalace-mcp"
-
-    if args.palace:
-        resolved_palace = str(Path(args.palace).expanduser())
-        server_cmd = f"{base_server_cmd} --palace {shlex.quote(resolved_palace)}"
-    else:
-        server_cmd = base_server_cmd
-
-    print("MemPalace MCP quick setup:")
-    print(f"  claude mcp add mempalace -- {server_cmd}")
-    print(f"  codex mcp add mempalace -- {server_cmd}")
-    print("\nRun the server directly:")
-    print(f"  {server_cmd}")
-
-    if not args.palace:
-        print("\nOptional custom palace:")
-        print(f"  claude mcp add mempalace -- {base_server_cmd} --palace /path/to/palace")
-        print(f"  codex mcp add mempalace -- {base_server_cmd} --palace /path/to/palace")
-        print(f"  {base_server_cmd} --palace /path/to/palace")
+    pass
 
 
 def cmd_compress(args):

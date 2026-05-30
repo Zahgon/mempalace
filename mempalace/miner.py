@@ -1250,20 +1250,7 @@ def add_drawer(
     miner uses ``_build_drawer_metadata`` + a batched ``collection.upsert``
     to amortize the embedding model's forward-pass cost across chunks.
     """
-    drawer_id = f"drawer_{wing}_{room}_{hashlib.sha256((source_file + str(chunk_index)).encode()).hexdigest()[:24]}"
-    try:
-        source_mtime = os.path.getmtime(source_file)
-    except OSError:
-        source_mtime = None
-    metadata = _build_drawer_metadata(
-        wing, room, source_file, chunk_index, agent, content, source_mtime
-    )
-    collection.upsert(
-        documents=[content],
-        ids=[drawer_id],
-        metadatas=[metadata],
-    )
-    return True
+    pass
 
 
 # =============================================================================

@@ -58,49 +58,7 @@ def _endpoint_is_local(url: Optional[str]) -> bool:
 
     Anything else (including public IPs and FQDNs) is external.
     """
-    if not url:
-        return True
-    try:
-        host = (urlparse(url).hostname or "").lower()
-    except (ValueError, AttributeError):
-        return False
-    if not host:
-        return True
-    if host in _LOCALHOST_HOSTS:
-        return True
-    if host.endswith(".local"):
-        return True
-    if host.startswith("10."):
-        return True
-    if host.startswith("192.168."):
-        return True
-    if host.startswith("172."):
-        # 172.16.0.0 - 172.31.255.255
-        parts = host.split(".")
-        if len(parts) >= 2:
-            try:
-                if 16 <= int(parts[1]) <= 31:
-                    return True
-            except ValueError:
-                pass
-    if host.startswith("100."):
-        # 100.64.0.0/10 — Tailscale CGNAT range. First octet 100, second
-        # octet 64-127 inclusive. Users running a local LLM (LM Studio,
-        # Ollama, etc.) accessible via Tailscale on a 100.x.x.x address
-        # should not trigger the external-API privacy warning.
-        # 100.x.x.x outside this range is regular allocated public space
-        # and remains external.
-        parts = host.split(".")
-        if len(parts) >= 2:
-            try:
-                if 64 <= int(parts[1]) <= 127:
-                    return True
-            except ValueError:
-                pass
-    # IPv6 unique-local addresses fc00::/7 — match leading hex chars
-    if host.startswith("fc") or host.startswith("fd"):
-        return True
-    return False
+    pass
 
 
 class LLMError(RuntimeError):
@@ -173,7 +131,7 @@ class LLMProvider:
         if needed; the default works for the three in-tree providers
         (Ollama / OpenAI-compat / Anthropic).
         """
-        return not _endpoint_is_local(self.endpoint)
+        pass
 
 
 def _http_post_json(url: str, body: dict, headers: dict, timeout: int) -> dict:

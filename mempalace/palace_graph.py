@@ -68,11 +68,7 @@ _GRAPH_CACHE_TTL = 60.0  # seconds — graph changes less often than metadata
 
 def invalidate_graph_cache():
     """Clear the graph cache. Called from mcp_server.py on writes."""
-    global _graph_cache_nodes, _graph_cache_edges, _graph_cache_time
-    with _graph_cache_lock:
-        _graph_cache_nodes = None
-        _graph_cache_edges = None
-        _graph_cache_time = 0.0
+    pass
 
 
 def _get_collection(config=None):

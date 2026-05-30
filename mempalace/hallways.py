@@ -322,9 +322,4 @@ def list_hallways(wing: Optional[str] = None) -> list[dict]:
 
 def delete_hallway(hallway_id: str) -> bool:
     """Remove one hallway record by id. Returns True if a record was removed."""
-    hallways = _load_hallways()
-    filtered = [h for h in hallways if h.get("id") != hallway_id]
-    if len(filtered) == len(hallways):
-        return False
-    _save_hallways(filtered)
-    return True
+    pass

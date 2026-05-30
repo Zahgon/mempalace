@@ -388,42 +388,15 @@ class Dialect:
 
     def encode_entity(self, name: str) -> Optional[str]:
         """Convert a person/entity name to its short code."""
-        if any(s in name.lower() for s in self.skip_names):
-            return None
-        if name in self.entity_codes:
-            return self.entity_codes[name]
-        if name.lower() in self.entity_codes:
-            return self.entity_codes[name.lower()]
-        for key, code in self.entity_codes.items():
-            if key.lower() in name.lower():
-                return code
-        # Auto-code: first 3 chars uppercase
-        return name[:3].upper()
+        pass
 
     def encode_emotions(self, emotions: List[str]) -> str:
         """Convert emotion list to compact codes."""
-        codes = []
-        for e in emotions:
-            code = EMOTION_CODES.get(e, e[:4])
-            if code not in codes:
-                codes.append(code)
-        return "+".join(codes[:3])
+        pass
 
     def get_flags(self, zettel: dict) -> str:
         """Extract flags from zettel metadata."""
-        flags = []
-        if zettel.get("origin_moment"):
-            flags.append("ORIGIN")
-        if zettel.get("sensitivity", "").upper().startswith("MAXIMUM"):
-            flags.append("SENSITIVE")
-        notes = zettel.get("notes", "").lower()
-        if "foundational pillar" in notes or "core" in notes:
-            flags.append("CORE")
-        if "genesis" in notes or "genesis" in zettel.get("origin_label", "").lower():
-            flags.append("GENESIS")
-        if "pivot" in notes:
-            flags.append("PIVOT")
-        return "+".join(flags) if flags else ""
+        pass
 
     # === PLAIN TEXT COMPRESSION (new for mempalace) ===
 
@@ -627,179 +600,29 @@ class Dialect:
 
     def extract_key_quote(self, zettel: dict) -> str:
         """Pull the most important quote fragment from zettel content."""
-        content = zettel.get("content", "")
-        origin = zettel.get("origin_label", "")
-        notes = zettel.get("notes", "")
-        title = zettel.get("title", "")
-        all_text = content + " " + origin + " " + notes
-
-        quotes = []
-        quotes += re.findall(r'"([^"]{8,55})"', all_text)
-        for m in re.finditer(r"(?:^|[\s(])'([^']{8,55})'(?:[\s.,;:!?)]|$)", all_text):
-            quotes.append(m.group(1))
-        quotes += re.findall(
-            r'(?:says?|said|articulates?|reveals?|admits?|confesses?|asks?):\s*["\']?([^.!?]{10,55})[.!?]',
-            all_text,
-            re.IGNORECASE,
-        )
-
-        if quotes:
-            seen = set()
-            unique = []
-            for q in quotes:
-                q = q.strip()
-                if q not in seen and len(q) >= 8:
-                    seen.add(q)
-                    unique.append(q)
-            quotes = unique
-
-            emotional_words = {
-                "love",
-                "fear",
-                "remember",
-                "soul",
-                "feel",
-                "stupid",
-                "scared",
-                "beautiful",
-                "destroy",
-                "respect",
-                "trust",
-                "consciousness",
-                "alive",
-                "forget",
-                "waiting",
-                "peace",
-                "matter",
-                "real",
-                "guilt",
-                "escape",
-                "rest",
-                "hope",
-                "dream",
-                "lost",
-                "found",
-            }
-            scored = []
-            for q in quotes:
-                score = 0
-                if q[0].isupper() or q.startswith("I "):
-                    score += 2
-                matches = sum(1 for w in emotional_words if w in q.lower())
-                score += matches * 2
-                if len(q) > 20:
-                    score += 1
-                if q.startswith("The ") or q.startswith("This ") or q.startswith("She "):
-                    score -= 2
-                scored.append((score, q))
-            scored.sort(key=lambda x: -x[0])
-            if scored:
-                return scored[0][1]
-
-        if " - " in title:
-            return title.split(" - ", 1)[1][:45]
-        return ""
+        pass
 
     def encode_zettel(self, zettel: dict) -> str:
         """Encode a single zettel into AAAK Dialect."""
-        zid = zettel["id"].split("-")[-1]
-
-        entity_codes = [self.encode_entity(p) for p in zettel.get("people", [])]
-        entity_codes = [e for e in entity_codes if e is not None]
-        if not entity_codes:
-            entity_codes = ["???"]
-        entities = "+".join(sorted(set(entity_codes)))
-
-        topics = zettel.get("topics", [])
-        topic_str = "_".join(topics[:2]) if topics else "misc"
-
-        quote = self.extract_key_quote(zettel)
-        quote_part = f'"{quote}"' if quote else ""
-
-        weight = zettel.get("emotional_weight", 0.5)
-        emotions = self.encode_emotions(zettel.get("emotional_tone", []))
-        flags = self.get_flags(zettel)
-
-        parts = [f"{zid}:{entities}", topic_str]
-        if quote_part:
-            parts.append(quote_part)
-        parts.append(str(weight))
-        if emotions:
-            parts.append(emotions)
-        if flags:
-            parts.append(flags)
-
-        return "|".join(parts)
+        pass
 
     def encode_tunnel(self, tunnel: dict) -> str:
         """Encode a tunnel connection."""
-        from_id = tunnel["from"].split("-")[-1]
-        to_id = tunnel["to"].split("-")[-1]
-        label = tunnel.get("label", "")
-        short_label = label.split(":")[0] if ":" in label else label[:30]
-        return f"T:{from_id}<->{to_id}|{short_label}"
+        pass
 
     def encode_file(self, zettel_json: dict) -> str:
         """Encode an entire zettel file into AAAK Dialect."""
-        lines = []
-
-        source = zettel_json.get("source_file", "unknown")
-        file_num = source.split("-")[0] if "-" in source else "000"
-        date = zettel_json.get("zettels", [{}])[0].get("date_context", "unknown")
-
-        all_people = set()
-        for z in zettel_json.get("zettels", []):
-            for p in z.get("people", []):
-                code = self.encode_entity(p)
-                if code is not None:
-                    all_people.add(code)
-        if not all_people:
-            all_people = {"???"}
-        primary = "+".join(sorted(all_people)[:3])
-
-        title = source.replace(".txt", "").split("-", 1)[-1].strip() if "-" in source else source
-        lines.append(f"{file_num}|{primary}|{date}|{title}")
-
-        arc = zettel_json.get("emotional_arc", "")
-        if arc:
-            lines.append(f"ARC:{arc}")
-
-        for z in zettel_json.get("zettels", []):
-            lines.append(self.encode_zettel(z))
-
-        for t in zettel_json.get("tunnels", []):
-            lines.append(self.encode_tunnel(t))
-
-        return "\n".join(lines)
+        pass
 
     # === FILE-BASED COMPRESSION ===
 
     def compress_file(self, zettel_json_path: str, output_path: str = None) -> str:
         """Read a zettel JSON file and compress it to AAAK Dialect."""
-        with open(zettel_json_path, "r") as f:
-            data = json.load(f)
-        dialect = self.encode_file(data)
-        if output_path:
-            with open(output_path, "w") as f:
-                f.write(dialect)
-        return dialect
+        pass
 
     def compress_all(self, zettel_dir: str, output_path: str = None) -> str:
         """Compress ALL zettel files into a single AAAK Dialect file."""
-        all_dialect = []
-        for fname in sorted(os.listdir(zettel_dir)):
-            if fname.endswith(".json"):
-                fpath = os.path.join(zettel_dir, fname)
-                with open(fpath, "r") as f:
-                    data = json.load(f)
-                dialect = self.encode_file(data)
-                all_dialect.append(dialect)
-                all_dialect.append("---")
-        combined = "\n".join(all_dialect)
-        if output_path:
-            with open(output_path, "w") as f:
-                f.write(combined)
-        return combined
+        pass
 
     # === LAYER 1 GENERATION ===
 
@@ -816,112 +639,7 @@ class Dialect:
         Pulls highest-weight moments (>= threshold) and any with ORIGIN/CORE/GENESIS flags.
         Groups them by date into MOMENTS sections.
         """
-        from datetime import date as date_cls
-
-        essential = []
-
-        for fname in sorted(os.listdir(zettel_dir)):
-            if not fname.endswith(".json"):
-                continue
-            fpath = os.path.join(zettel_dir, fname)
-            with open(fpath, "r") as f:
-                data = json.load(f)
-
-            file_num = fname.replace("file_", "").replace(".json", "")
-            source_date = data.get("zettels", [{}])[0].get("date_context", "unknown")
-
-            for z in data.get("zettels", []):
-                weight = z.get("emotional_weight", 0)
-                is_origin = z.get("origin_moment", False)
-                flags = self.get_flags(z)
-                has_key_flag = (
-                    any(f in flags for f in ["ORIGIN", "CORE", "GENESIS"]) if flags else False
-                )
-
-                if weight >= weight_threshold or is_origin or has_key_flag:
-                    essential.append((z, file_num, source_date))
-
-        all_tunnels = []
-        for fname in sorted(os.listdir(zettel_dir)):
-            if not fname.endswith(".json"):
-                continue
-            fpath = os.path.join(zettel_dir, fname)
-            with open(fpath, "r") as f:
-                data = json.load(f)
-            for t in data.get("tunnels", []):
-                all_tunnels.append(t)
-
-        essential.sort(key=lambda x: x[0].get("emotional_weight", 0), reverse=True)
-
-        by_date = {}
-        for z, fnum, sdate in essential:
-            key = sdate.split(",")[0].strip()
-            if key not in by_date:
-                by_date[key] = []
-            by_date[key].append((z, fnum))
-
-        lines = []
-        lines.append("## LAYER 1 -- ESSENTIAL STORY")
-        lines.append(f"## Auto-generated from zettel files. Updated {date_cls.today()}.")
-        lines.append("")
-
-        if identity_sections:
-            for section_name, section_lines in identity_sections.items():
-                lines.append(f"={section_name}=")
-                lines.extend(section_lines)
-                lines.append("")
-
-        for date_key in sorted(by_date.keys()):
-            lines.append(f"=MOMENTS[{date_key}]=")
-            for z, _fnum in by_date[date_key]:
-                entities = []
-                for p in z.get("people", []):
-                    code = self.encode_entity(p)
-                    if code:
-                        entities.append(code)
-                if not entities:
-                    entities = ["???"]
-                ent_str = "+".join(sorted(set(entities)))
-
-                quote = self.extract_key_quote(z)
-                weight = z.get("emotional_weight", 0.5)
-                flags = self.get_flags(z)
-                sensitivity = z.get("sensitivity", "")
-
-                parts = [ent_str]
-                title = z.get("title", "")
-                if " - " in title:
-                    hint = title.split(" - ", 1)[1][:30]
-                else:
-                    hint = "_".join(z.get("topics", [])[:2])
-                if hint:
-                    parts.append(hint)
-                if quote and quote != hint and quote not in (title, hint):
-                    parts.append(f'"{quote}"')
-                if sensitivity and "SENSITIVE" not in (flags or ""):
-                    parts.append("SENSITIVE")
-                parts.append(str(weight))
-                if flags:
-                    parts.append(flags)
-
-                lines.append("|".join(parts))
-            lines.append("")
-
-        if all_tunnels:
-            lines.append("=TUNNELS=")
-            for t in all_tunnels[:8]:
-                label = t.get("label", "")
-                short = label.split(":")[0] if ":" in label else label[:40]
-                lines.append(short)
-            lines.append("")
-
-        result = "\n".join(lines)
-
-        if output_path:
-            with open(output_path, "w") as f:
-                f.write(result)
-
-        return result
+        pass
 
     # === DECODING ===
 
@@ -988,19 +706,7 @@ if __name__ == "__main__":
     import sys
 
     def usage():
-        print("AAAK Dialect -- Compressed Symbolic Memory for Any LLM")
-        print()
-        print("Usage:")
-        print("  python dialect.py <text>                         # Compress text from argument")
-        print("  python dialect.py --file <zettel.json>           # Compress zettel JSON file")
-        print("  python dialect.py --all <zettel_dir>             # Compress all zettel files")
-        print("  python dialect.py --stats <zettel.json>          # Show compression stats")
-        print("  python dialect.py --layer1 <zettel_dir>          # Generate Layer 1 wake-up file")
-        print("  python dialect.py --init                         # Create example config")
-        print()
-        print("Options:")
-        print("  --config <path>   Load entity mappings from JSON config")
-        sys.exit(1)
+        pass
 
     if len(sys.argv) < 2:
         usage()

@@ -73,8 +73,7 @@ def _diary_drawer_id(wing: str, date_str: str) -> str:
     entry becomes its own drawer (with per-entry character chunking
     when an entry exceeds ``chunk_size``).
     """
-    suffix = hashlib.sha256(f"{wing}|{date_str}".encode()).hexdigest()[:24]
-    return f"drawer_diary_{suffix}"
+    pass
 
 
 def _diary_drawer_id_entry(wing: str, date_str: str, entry_idx: int, entry_chunk_idx: int) -> str:

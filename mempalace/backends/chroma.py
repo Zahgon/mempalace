@@ -402,9 +402,7 @@ class _SafePersistentDataUnpickler:
 
         class _Restricted(pickle.Unpickler):
             def find_class(self, module: str, name: str):
-                if (module, name) in cls._ALLOWED:
-                    return _PersistentDataStub
-                raise pickle.UnpicklingError(f"disallowed class: {module}.{name}")
+                pass
 
         with open(path, "rb") as f:
             return _Restricted(f).load()
@@ -955,11 +953,7 @@ def _fix_missing_collection_type(palace_path: str) -> None:
 
 def _as_list(v: Any) -> list:
     """Coerce possibly-None scalar-or-list into a list (defensive for chroma nulls)."""
-    if v is None:
-        return []
-    if isinstance(v, list):
-        return v
-    return [v]
+    pass
 
 
 def _close_client(client) -> None:
@@ -1575,9 +1569,7 @@ class ChromaBackend(BaseBackend):
         self._closed = True
 
     def health(self, palace: Optional[PalaceRef] = None) -> HealthStatus:
-        if self._closed:
-            return HealthStatus.unhealthy("backend closed")
-        return HealthStatus.healthy()
+        pass
 
     @classmethod
     def detect(cls, path: str) -> bool:

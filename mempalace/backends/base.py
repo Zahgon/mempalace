@@ -92,11 +92,11 @@ class HealthStatus:
 
     @classmethod
     def healthy(cls, detail: str = "") -> "HealthStatus":
-        return cls(ok=True, detail=detail)
+        pass
 
     @classmethod
     def unhealthy(cls, detail: str) -> "HealthStatus":
-        return cls(ok=False, detail=detail)
+        pass
 
 
 _TYPED_RESULT_FIELDS = ("ids", "documents", "metadatas", "distances", "embeddings")
@@ -245,13 +245,13 @@ class BaseCollection(ABC):
     # ------------------------------------------------------------------
 
     def estimated_count(self) -> int:
-        return self.count()
+        pass
 
     def close(self) -> None:
         return None
 
     def health(self) -> HealthStatus:
-        return HealthStatus.healthy()
+        pass
 
     def update(
         self,
@@ -336,7 +336,7 @@ class BaseBackend(ABC):
         return None
 
     def health(self, palace: Optional[PalaceRef] = None) -> HealthStatus:
-        return HealthStatus.healthy()
+        pass
 
     # Optional detection hint used by selection priority (RFC 001 §3.3 (4)):
     @classmethod

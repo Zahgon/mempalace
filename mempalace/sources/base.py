@@ -234,11 +234,11 @@ class BaseSourceAdapter(ABC):
         Default: always returns False (re-extract every time). Adapters
         advertising ``supports_incremental`` MUST override.
         """
-        return False
+        pass
 
     def source_summary(self, *, source: SourceRef) -> SourceSummary:
         """Describe a source without extracting."""
-        return SourceSummary(description=self.name)
+        pass
 
     def close(self) -> None:
         """Release any resources the adapter holds. Default: no-op."""

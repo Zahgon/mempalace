@@ -121,17 +121,17 @@ def strip_tool_chrome(text: str) -> str:
     register a concrete reference implementation under
     ``mempalace.sources.transforms.conversations_strip_tool_chrome``.
     """
-    return text
+    pass
 
 
 def tool_result_truncate(text: str) -> str:
     """Adapter-supplied: head/tail window on tool output with a middle marker."""
-    return text
+    pass
 
 
 def tool_result_omitted(text: str) -> str:
     """Adapter-supplied: fully omit some tool outputs (e.g., Read/Edit/Write)."""
-    return text
+    pass
 
 
 def spellcheck_user(text: str) -> str:
@@ -140,17 +140,17 @@ def spellcheck_user(text: str) -> str:
     Requires the optional ``spellcheck`` extra and a tokenizer; the spec does
     not mandate a specific language model, so the reference is adapter-owned.
     """
-    return text
+    pass
 
 
 def synthesized_marker(text: str) -> str:
     """Adapter-supplied: adapter inserts its own strings (e.g., '[N lines omitted]')."""
-    return text
+    pass
 
 
 def speaker_role_assignment(text: str) -> str:
     """Adapter-supplied: multi-party speakers alternately assigned user/assistant."""
-    return text
+    pass
 
 
 # ---------------------------------------------------------------------------

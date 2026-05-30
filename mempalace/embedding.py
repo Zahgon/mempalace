@@ -122,7 +122,7 @@ def _build_ef_class():
     class _MempalaceONNX(ONNXMiniLM_L6_V2):
         @staticmethod
         def name() -> str:
-            return "default"
+            pass
 
     return _MempalaceONNX
 
@@ -156,7 +156,7 @@ class EmbeddinggemmaONNX:
         # ChromaDB persists this on the collection and refuses reads with a
         # mismatched EF — that's the signal that forces users to rebuild_index
         # when switching models. Keep it stable.
-        return "embeddinggemma_300m"
+        pass
 
     def __init__(self, preferred_providers=None):
         self._providers = (
@@ -168,44 +168,7 @@ class EmbeddinggemmaONNX:
         self._output_idx = None
 
     def _lazy_load(self) -> None:
-        if self._session is not None:
-            return
-        try:
-            import numpy as np
-            import onnxruntime as ort
-            from huggingface_hub import hf_hub_download
-            from tokenizers import Tokenizer
-        except ImportError as e:
-            raise ImportError(
-                "EmbeddinggemmaONNX requires huggingface_hub, tokenizers, and "
-                "numpy — these ship with mempalace core, so this error usually "
-                "means one was uninstalled or pinned to an incompatible version. "
-                "Reinstall with: pip install --upgrade --force-reinstall mempalace"
-            ) from e
-
-        logger.info(
-            "Downloading %s/%s (cached after first run)…",
-            _EMBEDDINGGEMMA_REPO,
-            _EMBEDDINGGEMMA_ONNX,
-        )
-        model_path = hf_hub_download(
-            _EMBEDDINGGEMMA_REPO, subfolder="onnx", filename=_EMBEDDINGGEMMA_ONNX
-        )
-        tok_path = hf_hub_download(_EMBEDDINGGEMMA_REPO, filename="tokenizer.json")
-
-        self._session = ort.InferenceSession(model_path, providers=self._providers)
-        out_names = [o.name for o in self._session.get_outputs()]
-        # Model card: sentence_embedding is the pooled output (last_hidden_state
-        # is the per-token output we don't want).
-        self._output_idx = (
-            out_names.index("sentence_embedding") if "sentence_embedding" in out_names else 1
-        )
-
-        tokenizer = Tokenizer.from_file(tok_path)
-        tokenizer.enable_padding()
-        tokenizer.enable_truncation(max_length=_EMBEDDINGGEMMA_MAX_LEN)
-        self._tokenizer = tokenizer
-        self._np = np
+        pass
 
     def __call__(self, input):  # noqa: A002 — ChromaDB EF protocol uses `input`
         self._lazy_load()

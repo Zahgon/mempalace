@@ -103,31 +103,7 @@ def _get_palace_path():
 
 def _paginate_ids(col, where=None):
     """Pull all IDs in a collection using pagination."""
-    ids = []
-    page = 1000
-    offset = 0
-    while True:
-        try:
-            r = col.get(where=where, include=[], limit=page, offset=offset)
-        except Exception:
-            try:
-                r = col.get(where=where, include=[], limit=page)
-                new_ids = [i for i in r["ids"] if i not in set(ids)]
-                if not new_ids:
-                    break
-                ids.extend(new_ids)
-                offset += len(new_ids)
-                continue
-            except Exception:
-                break
-        n = len(r["ids"]) if r["ids"] else 0
-        if n == 0:
-            break
-        ids.extend(r["ids"])
-        offset += n
-        if n < page:
-            break
-    return ids
+    pass
 
 
 def _extract_drawers(col, total: int, batch_size: int):
@@ -252,121 +228,12 @@ def scan_palace(palace_path=None, only_wing=None, collection_name: Optional[str]
 
     Returns (good_set, bad_set).
     """
-    palace_path = palace_path or _get_palace_path()
-    collection_name = collection_name or _drawers_collection_name()
-    print(f"\n  Palace: {palace_path}")
-    print("  Loading...")
-
-    col = ChromaBackend().get_collection(palace_path, collection_name)
-
-    where = {"wing": only_wing} if only_wing else None
-    total = col.count()
-    print(f"  Collection: {collection_name}, total: {total:,}")
-    if only_wing:
-        print(f"  Scanning wing: {only_wing}")
-
-    print("\n  Step 1: listing all IDs...")
-    t0 = time.time()
-    all_ids = _paginate_ids(col, where=where)
-    print(f"  Found {len(all_ids):,} IDs in {time.time() - t0:.1f}s\n")
-
-    if not all_ids:
-        print("  Nothing to scan.")
-        return set(), set()
-
-    print("  Step 2: probing each ID (batches of 100)...")
-    t0 = time.time()
-    good_set = set()
-    bad_set = set()
-    batch = 100
-
-    for i in range(0, len(all_ids), batch):
-        chunk = all_ids[i : i + batch]
-        try:
-            r = col.get(ids=chunk, include=["documents"])
-            for got in r["ids"]:
-                good_set.add(got)
-            for mid in chunk:
-                if mid not in good_set:
-                    bad_set.add(mid)
-        except Exception:
-            for sid in chunk:
-                try:
-                    r = col.get(ids=[sid], include=["documents"])
-                    if r["ids"]:
-                        good_set.add(sid)
-                    else:
-                        bad_set.add(sid)
-                except Exception:
-                    bad_set.add(sid)
-
-        if (i // batch) % 50 == 0:
-            elapsed = time.time() - t0
-            rate = (i + batch) / max(elapsed, 0.01)
-            eta = (len(all_ids) - i - batch) / max(rate, 0.01)
-            print(
-                f"    {i + batch:>6}/{len(all_ids):>6}  "
-                f"good={len(good_set):>6}  bad={len(bad_set):>6}  "
-                f"eta={eta:.0f}s"
-            )
-
-    print(f"\n  Scan complete in {time.time() - t0:.1f}s")
-    print(f"  GOOD: {len(good_set):,}")
-    print(f"  BAD:  {len(bad_set):,}  ({len(bad_set) / max(len(all_ids), 1) * 100:.1f}%)")
-
-    bad_file = os.path.join(palace_path, "corrupt_ids.txt")
-    with open(bad_file, "w") as f:
-        for bid in sorted(bad_set):
-            f.write(bid + "\n")
-    print(f"\n  Bad IDs written to: {bad_file}")
-    return good_set, bad_set
+    pass
 
 
 def prune_corrupt(palace_path=None, confirm=False, collection_name: Optional[str] = None):
     """Delete corrupt IDs listed in corrupt_ids.txt."""
-    palace_path = palace_path or _get_palace_path()
-    collection_name = collection_name or _drawers_collection_name()
-    bad_file = os.path.join(palace_path, "corrupt_ids.txt")
-
-    if not os.path.exists(bad_file):
-        print("  No corrupt_ids.txt found — run scan first.")
-        return
-
-    with open(bad_file) as f:
-        bad_ids = [line.strip() for line in f if line.strip()]
-    print(f"  {len(bad_ids):,} corrupt IDs queued for deletion")
-
-    if not confirm:
-        print("\n  DRY RUN — no deletions performed.")
-        print("  Re-run with --confirm to actually delete.")
-        return
-
-    col = ChromaBackend().get_collection(palace_path, collection_name)
-    before = col.count()
-    print(f"  Collection size before: {before:,}")
-
-    batch = 100
-    deleted = 0
-    failed = 0
-    for i in range(0, len(bad_ids), batch):
-        chunk = bad_ids[i : i + batch]
-        try:
-            col.delete(ids=chunk)
-            deleted += len(chunk)
-        except Exception:
-            for sid in chunk:
-                try:
-                    col.delete(ids=[sid])
-                    deleted += 1
-                except Exception:
-                    failed += 1
-        if (i // batch) % 20 == 0:
-            print(f"    deleted {deleted}/{len(bad_ids)}  (failed: {failed})")
-
-    after = col.count()
-    print(f"\n  Deleted: {deleted:,}")
-    print(f"  Failed:  {failed:,}")
-    print(f"  Collection size: {before:,} → {after:,}")
+    pass
 
 
 # ChromaDB's ``collection.get()`` enforces an internal default ``limit``
@@ -619,11 +486,7 @@ _PROGRESS_RE_REFILED = re.compile(r"Re-filed\s+(\d+)/(\d+)")
 
 def _format_eta(seconds: float) -> str:
     """Pretty-print an ETA in the smallest reasonable unit."""
-    if seconds < 60:
-        return f"{seconds:.0f}s"
-    if seconds < 3600:
-        return f"{seconds / 60:.0f}m"
-    return f"{seconds / 3600:.1f}h"
+    pass
 
 
 class _DefaultProgress:
@@ -651,34 +514,10 @@ class _DefaultProgress:
         print(decorated)
 
     def _maybe_decorate(self, msg: str) -> str:
-        for pattern, phase in (
-            (_PROGRESS_RE_STAGED, "stage"),
-            (_PROGRESS_RE_REFILED, "refile"),
-        ):
-            m = pattern.search(msg)
-            if m is None:
-                continue
-            completed = int(m.group(1))
-            expected = int(m.group(2))
-            return msg + self._eta_suffix(phase, completed, expected)
-        return msg
+        pass
 
     def _eta_suffix(self, phase: str, completed: int, expected: int) -> str:
-        now = time.monotonic()
-        # Reset clock + baseline at first call OR at phase transition,
-        # so refile-phase rate isn't muddied by the slower stage phase.
-        if self._phase != phase:
-            self._phase = phase
-            self._start = now
-            self._initial_completed = completed
-        elapsed = now - (self._start or now)
-        done_this_phase = completed - self._initial_completed
-        rate = done_this_phase / elapsed if elapsed > 0 and done_this_phase > 0 else 0.0
-        remaining = max(0, expected - completed)
-        if rate <= 0:
-            return f" (elapsed {_format_eta(elapsed)})"
-        eta = remaining / rate
-        return f" (elapsed {_format_eta(elapsed)}, rate {rate:.1f}/s, ETA {_format_eta(eta)})"
+        pass
 
 
 def _vacuum_and_rebuild_fts5(palace_path: str, progress=print) -> None:
@@ -694,25 +533,7 @@ def _vacuum_and_rebuild_fts5(palace_path: str, progress=print) -> None:
     The repair itself succeeded at this point — VACUUM/FTS5 are best-effort
     cleanup, not correctness requirements.
     """
-    sqlite_path = os.path.join(palace_path, "chroma.sqlite3")
-    if not os.path.exists(sqlite_path):
-        return
-    try:
-        with closing(sqlite3.connect(sqlite_path, isolation_level=None)) as conn:
-            tables = {
-                r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
-            }
-            if "embedding_fulltext_search" in tables:
-                conn.execute(
-                    "INSERT INTO embedding_fulltext_search"
-                    "(embedding_fulltext_search) VALUES('rebuild')"
-                )
-                conn.commit()
-                progress("  FTS5 index rebuilt.")
-            conn.execute("VACUUM")
-            progress("  SQLite VACUUM complete.")
-    except Exception as exc:
-        progress(f"  Warning: post-repair cleanup failed (non-fatal): {exc}")
+    pass
 
 
 def rebuild_index(
@@ -740,120 +561,7 @@ def rebuild_index(
     custom callable (e.g. a daemon-side capture for HTTP status, or a
     silent ``lambda *_: None`` for tests) to override.
     """
-    if progress is None:
-        progress = _DefaultProgress()
-    palace_path = palace_path or _get_palace_path()
-    collection_name = collection_name or _drawers_collection_name()
-
-    if not os.path.isdir(palace_path):
-        progress(f"\n  No palace found at {palace_path}")
-        return
-
-    progress(f"\n{'=' * 55}")
-    progress("  MemPalace Repair — Index Rebuild")
-    progress(f"{'=' * 55}\n")
-    progress(f" Palace: {palace_path}")
-
-    # Run the SQLite integrity preflight before any chromadb client open.
-    # ChromaDB's rust binding raises pyo3_runtime.PanicException (which is
-    # not a regular Exception subclass) on a malformed page, propagating
-    # past the try/except around get_collection below. Catching the
-    # corruption here lets us surface the clear recovery instructions and
-    # exit cleanly before chromadb's compactor touches the disk.
-    sqlite_errors = sqlite_integrity_errors(palace_path)
-    if sqlite_errors:
-        print_sqlite_integrity_abort(palace_path, sqlite_errors)
-        return
-
-    preflight = maybe_repair_poisoned_max_seq_id_before_rebuild(
-        palace_path,
-        assume_yes=True,
-    )
-    if preflight is not None:
-        return
-
-    backend = ChromaBackend()
-    try:
-        col = backend.get_collection(palace_path, collection_name)
-        total = col.count()
-    except Exception as e:
-        progress(f"  Error reading palace: {e}")
-        progress("  Palace may need to be re-mined from source files.")
-        return
-
-    progress(f"  Drawers found: {total}")
-
-    if total == 0:
-        progress("  Nothing to repair.")
-        return
-
-    # Extract all drawers in batches
-    progress("\n  Extracting drawers...")
-    batch_size = 5000
-    all_ids, all_docs, all_metas = _extract_drawers(col, total, batch_size)
-    progress(f"  Extracted {len(all_ids)} drawers")
-
-    # ── #1208 guard ──────────────────────────────────────────────────
-    # Refuse to ``delete_collection`` + rebuild when extraction looks
-    # short of the SQLite ground truth (or when extraction == chromadb
-    # default get() cap and the SQLite check couldn't run).
-    try:
-        check_extraction_safety(
-            palace_path,
-            len(all_ids),
-            confirm_truncation_ok,
-            collection_name=collection_name,
-        )
-    except TruncationDetected as e:
-        progress(e.message)
-        return
-
-    # Back up ONLY the SQLite database, not the bloated HNSW files
-    sqlite_path = os.path.join(palace_path, "chroma.sqlite3")
-    backup_path = sqlite_path + ".backup"
-    if os.path.exists(sqlite_path):
-        progress(f"  Backing up chroma.sqlite3 ({os.path.getsize(sqlite_path) / 1e6:.0f} MB)...")
-        shutil.copy2(sqlite_path, backup_path)
-        progress(f"  Backup: {backup_path}")
-
-    # Rebuild with correct HNSW settings
-    progress("  Rebuilding collection with hnsw:space=cosine...")
-    try:
-        filed = _rebuild_collection_via_temp(
-            backend,
-            palace_path,
-            all_ids,
-            all_docs,
-            all_metas,
-            batch_size,
-            collection_name=collection_name,
-            progress=progress,
-        )
-    except RebuildCollectionError as e:
-        progress(f"\n  ERROR during rebuild: {e}")
-        progress("  Rebuild aborted before completion.")
-        if e.live_replaced and os.path.exists(backup_path):
-            progress(f"  Restoring from backup: {backup_path}")
-            try:
-                _close_chroma_handles(palace_path, backend=backend)
-                _delete_collection_if_exists(backend, palace_path, collection_name)
-                shutil.copy2(backup_path, sqlite_path)
-                progress("  Backup restored. Palace is back to pre-repair state.")
-            except Exception as restore_error:
-                progress(f"  Backup restore failed: {restore_error}")
-                progress(f"  Manual restore required from: {backup_path}")
-        elif e.live_replaced:
-            progress("  No backup available. Re-mine from source files to recover.")
-        else:
-            print("  Live collection was not replaced; leaving the original palace untouched.")
-        raise
-
-    _close_chroma_handles(palace_path, backend=backend)
-    _vacuum_and_rebuild_fts5(palace_path, progress=progress)
-
-    print(f"\n  Repair complete. {filed} drawers rebuilt.")
-    print("  HNSW index is now clean with cosine distance metric.")
-    print(f"\n{'=' * 55}\n")
+    pass
 
 
 class RebuildPartialError(Exception):

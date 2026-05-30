@@ -307,34 +307,22 @@ class MempalaceConfig:
     @property
     def palace_path(self):
         """Path to the memory palace data directory."""
-        env_val = os.environ.get("MEMPALACE_PALACE_PATH") or os.environ.get("MEMPAL_PALACE_PATH")
-        if env_val:
-            # Normalize: expand ~ and collapse .. to match the CLI --palace
-            # code path (mcp_server.py:62) and prevent surprise redirection
-            # when the env var contains unresolved components.
-            return os.path.abspath(os.path.expanduser(env_val))
-        return self._file_config.get("palace_path", DEFAULT_PALACE_PATH)
+        pass
 
     @property
     def tunnel_file(self):
         """Path to the tunnel file, sibling of palace_path."""
-        return os.path.join(os.path.dirname(self.palace_path), "tunnels.json")
+        pass
 
     @property
     def collection_name(self):
         """ChromaDB collection name."""
-        return self._file_config.get("collection_name", DEFAULT_COLLECTION_NAME)
+        pass
 
     @property
     def people_map(self):
         """Mapping of name variants to canonical names."""
-        if self._people_map_file.exists():
-            try:
-                with open(self._people_map_file, "r") as f:
-                    return json.load(f)
-            except (json.JSONDecodeError, OSError):
-                pass
-        return self._file_config.get("people_map", {})
+        pass
 
     @property
     def hooks_auto_save(self):
@@ -343,21 +331,17 @@ class MempalaceConfig:
         When False, hooks pass through without blocking — equivalent to
         disabling auto-save while keeping hook scripts installed.
         """
-        env_val = os.environ.get("MEMPALACE_HOOKS_AUTO_SAVE")
-        if env_val is not None:
-            return env_val.lower() not in ("false", "0", "no")
-        hooks = self._file_config.get("hooks", {})
-        return hooks.get("auto_save", True)
+        pass
 
     @property
     def topic_wings(self):
         """List of topic wing names."""
-        return self._file_config.get("topic_wings", DEFAULT_TOPIC_WINGS)
+        pass
 
     @property
     def hall_keywords(self):
         """Mapping of hall names to keyword lists."""
-        return self._file_config.get("hall_keywords", DEFAULT_HALL_KEYWORDS)
+        pass
 
     @staticmethod
     def _try_coerce_int(value, minimum=None):
@@ -370,21 +354,7 @@ class MempalaceConfig:
         ``min_chunk_size_explicit`` (which must distinguish "unusable"
         from "explicitly set" without crashing the convo path).
         """
-        if isinstance(value, bool):
-            return None
-        try:
-            if isinstance(value, str):
-                value = value.strip()
-                if not value:
-                    return None
-            value = int(value)
-        except (TypeError, ValueError, OverflowError):
-            # OverflowError: JSON ``1e1000`` parses to float('inf'), and
-            # ``int(inf)`` raises it — still just garbage config, not a crash.
-            return None
-        if minimum is not None and value < minimum:
-            return None
-        return value
+        pass
 
     def _coerce_config_int(self, key: str, default: int, minimum=None) -> int:
         """Read an int config value, falling back to ``default`` on bad input.
@@ -394,8 +364,7 @@ class MempalaceConfig:
         should crash mining or hang ``chunk_text()`` — fall back silently
         to the documented default rather than letting a typo break ingest.
         """
-        coerced = self._try_coerce_int(self._file_config.get(key, default), minimum)
-        return default if coerced is None else coerced
+        pass
 
     def _validated_chunk_config(self):
         """Return ``(chunk_size, chunk_overlap, min_chunk_size)`` post-validation.
@@ -409,40 +378,22 @@ class MempalaceConfig:
         Repairs (rather than raises) on violation so a single bad
         config.json key doesn't take ingest down.
         """
-        chunk_size = self._coerce_config_int("chunk_size", DEFAULT_CHUNK_SIZE, minimum=1)
-        chunk_overlap = self._coerce_config_int("chunk_overlap", DEFAULT_CHUNK_OVERLAP, minimum=0)
-        min_chunk_size = self._coerce_config_int(
-            "min_chunk_size", DEFAULT_MIN_CHUNK_SIZE, minimum=0
-        )
-
-        if chunk_overlap >= chunk_size:
-            chunk_overlap = (
-                DEFAULT_CHUNK_OVERLAP
-                if DEFAULT_CHUNK_OVERLAP < chunk_size
-                else max(0, chunk_size - 1)
-            )
-
-        if min_chunk_size > chunk_size:
-            min_chunk_size = (
-                DEFAULT_MIN_CHUNK_SIZE if DEFAULT_MIN_CHUNK_SIZE <= chunk_size else chunk_size
-            )
-
-        return chunk_size, chunk_overlap, min_chunk_size
+        pass
 
     @property
     def chunk_size(self) -> int:
         """Characters per drawer chunk (validated, ``>= 1``)."""
-        return self._validated_chunk_config()[0]
+        pass
 
     @property
     def chunk_overlap(self) -> int:
         """Overlap between adjacent chunks (validated, ``< chunk_size``)."""
-        return self._validated_chunk_config()[1]
+        pass
 
     @property
     def min_chunk_size(self) -> int:
         """Minimum chunk size — skip smaller chunks (validated, ``<= chunk_size``)."""
-        return self._validated_chunk_config()[2]
+        pass
 
     @property
     def min_chunk_size_explicit(self):
@@ -458,13 +409,7 @@ class MempalaceConfig:
         replacing the raw, unvalidated ``_file_config`` reach that crashed
         convo ingest on a bad key (#1024 review).
         """
-        raw = self._file_config.get("min_chunk_size")
-        if raw is None:
-            return None
-        coerced = self._try_coerce_int(raw, minimum=0)
-        if coerced is None or coerced > self.chunk_size:
-            return None
-        return coerced
+        pass
 
     @property
     def entity_languages(self):
@@ -474,15 +419,7 @@ class MempalaceConfig:
         first, then the ``entity_languages`` field in ``config.json``,
         defaulting to ``["en"]``.
         """
-        env_val = os.environ.get("MEMPALACE_ENTITY_LANGUAGES") or os.environ.get(
-            "MEMPAL_ENTITY_LANGUAGES"
-        )
-        if env_val:
-            return [s.strip() for s in env_val.split(",") if s.strip()] or ["en"]
-        cfg = self._file_config.get("entity_languages")
-        if isinstance(cfg, list) and cfg:
-            return [str(s) for s in cfg]
-        return ["en"]
+        pass
 
     def set_entity_languages(self, languages):
         """Persist the entity-detection language list to ``config.json``."""
@@ -514,10 +451,7 @@ class MempalaceConfig:
         :mod:`mempalace.embedding`; requesting an unavailable accelerator
         logs a warning and falls back to CPU.
         """
-        env_val = os.environ.get("MEMPALACE_EMBEDDING_DEVICE")
-        if env_val:
-            return env_val.strip().lower()
-        return str(self._file_config.get("embedding_device", "auto")).strip().lower()
+        pass
 
     @property
     def embedding_model(self):
@@ -535,10 +469,7 @@ class MempalaceConfig:
         EF name doesn't match. Run ``mempalace repair rebuild-index`` after
         changing this value.
         """
-        env_val = os.environ.get("MEMPALACE_EMBEDDING_MODEL")
-        if env_val:
-            return env_val.strip().lower()
-        return str(self._file_config.get("embedding_model", "minilm")).strip().lower()
+        pass
 
     def set_embedding_model(self, model: str) -> None:
         """Persist the embedding-model choice to ``config.json``.
@@ -571,41 +502,21 @@ class MempalaceConfig:
         link. Reads ``MEMPALACE_TOPIC_TUNNEL_MIN_COUNT`` env first, then the
         config-file value, then ``1``.
         """
-        env_val = os.environ.get("MEMPALACE_TOPIC_TUNNEL_MIN_COUNT")
-        if env_val:
-            try:
-                parsed = int(env_val)
-                if parsed >= 1:
-                    return parsed
-            except ValueError:
-                pass
-        cfg_val = self._file_config.get("topic_tunnel_min_count")
-        try:
-            parsed = int(cfg_val) if cfg_val is not None else 1
-        except (TypeError, ValueError):
-            parsed = 1
-        return max(1, parsed)
+        pass
 
     @property
     def hook_silent_save(self):
         """Whether the stop hook saves directly (True) or blocks for MCP calls (False)."""
-        return self._file_config.get("hooks", {}).get("silent_save", True)
+        pass
 
     @property
     def hook_desktop_toast(self):
         """Whether the stop hook shows a desktop notification via notify-send."""
-        return self._file_config.get("hooks", {}).get("desktop_toast", False)
+        pass
 
     def set_hook_setting(self, key: str, value: bool):
         """Update a hook setting and write config to disk."""
-        if "hooks" not in self._file_config:
-            self._file_config["hooks"] = {}
-        self._file_config["hooks"][key] = value
-        try:
-            with open(self._config_file, "w", encoding="utf-8") as f:
-                json.dump(self._file_config, f, indent=2, ensure_ascii=False)
-        except OSError:
-            pass
+        pass
 
     def init(self):
         """Create config directory and write default config.json if it doesn't exist."""
@@ -645,11 +556,4 @@ class MempalaceConfig:
         Args:
             people_map: Dict mapping name variants to canonical names.
         """
-        self._config_dir.mkdir(parents=True, exist_ok=True)
-        with open(self._people_map_file, "w") as f:
-            json.dump(people_map, f, indent=2)
-        try:
-            self._people_map_file.chmod(0o600)
-        except (OSError, NotImplementedError):
-            pass
-        return self._people_map_file
+        pass

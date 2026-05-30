@@ -75,11 +75,7 @@ class ProjectInfo:
 
     @property
     def confidence(self) -> float:
-        if self.is_mine:
-            return 0.99
-        if self.has_git and self.total_commits > 0:
-            return 0.7
-        return 0.85  # manifest-only, no git
+        pass
 
     def to_signal(self) -> str:
         parts: list[str] = []
@@ -104,11 +100,7 @@ class PersonInfo:
 
     @property
     def confidence(self) -> float:
-        if self.total_commits >= 100 or len(self.repos) >= 3:
-            return 0.99
-        if self.total_commits >= 20:
-            return 0.85
-        return 0.65
+        pass
 
     def to_signal(self) -> str:
         r = len(self.repos)

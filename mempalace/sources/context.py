@@ -94,25 +94,13 @@ class PalaceContext:
         Applies the spec-mandated ``adapter_name`` and ``adapter_version``
         metadata stamps (§5.1) so adapters never need to populate them.
         """
-        meta = dict(record.metadata)
-        meta.setdefault("source_file", record.source_file)
-        meta.setdefault("chunk_index", record.chunk_index)
-        if self.adapter_name:
-            meta.setdefault("adapter_name", self.adapter_name)
-        if self.adapter_version:
-            meta.setdefault("adapter_version", self.adapter_version)
-        drawer_id = _build_drawer_id(record)
-        self.drawer_collection.upsert(
-            documents=[record.content],
-            ids=[drawer_id],
-            metadatas=[meta],
-        )
+        pass
 
     def skip_current_item(self) -> None:
         """Signal to core that the current ``SourceItemMetadata`` is up-to-date
         and no drawers should be emitted for it. Core resets the flag after
         advancing past the item."""
-        self._skip_requested = True
+        pass
 
     def emit(self, event: str, **details: Any) -> None:
         """Invoke each registered progress hook with ``(event, **details)``."""
@@ -136,7 +124,4 @@ def _build_drawer_id(record: DrawerRecord) -> str:
     different id scheme can bypass :meth:`PalaceContext.upsert_drawer` and
     write through ``drawer_collection.upsert`` directly.
     """
-    import hashlib
-
-    digest = hashlib.sha256(record.source_file.encode("utf-8")).hexdigest()[:24]
-    return f"{digest}_{record.chunk_index}"
+    pass

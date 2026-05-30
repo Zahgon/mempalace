@@ -200,9 +200,7 @@ def _mcp_idle_timeout_secs() -> float:
 
 
 def _resolve_kg_path() -> str:
-    if _palace_flag_given:
-        return os.path.join(_config.palace_path, "knowledge_graph.sqlite3")
-    return DEFAULT_KG_PATH
+    pass
 
 
 def _canonicalize_kg_path(path: str) -> str:
@@ -215,7 +213,7 @@ def _canonicalize_kg_path(path: str) -> str:
     drive-letter casing (``C:\\palace`` vs ``c:\\palace``) and
     path-separator style; on POSIX it returns the input unchanged.
     """
-    return os.path.normcase(os.path.realpath(path))
+    pass
 
 
 def _get_kg(canonical_path=None) -> KnowledgeGraph:
@@ -231,18 +229,7 @@ def _get_kg(canonical_path=None) -> KnowledgeGraph:
     this call drift the insert and evict keys apart, stranding a closed
     handle under one key while the lookup probes another.
     """
-    path = (
-        canonical_path if canonical_path is not None else _canonicalize_kg_path(_resolve_kg_path())
-    )
-    kg = _kg_by_path.get(path)
-    if kg is not None:
-        return kg
-    with _kg_cache_lock:
-        kg = _kg_by_path.get(path)
-        if kg is None:
-            kg = KnowledgeGraph(db_path=path)
-            _kg_by_path[path] = kg
-    return kg
+    pass
 
 
 def _call_kg(op):
@@ -273,18 +260,7 @@ def _call_kg(op):
     attempts, preventing a closed handle from leaking under a stale
     key the lookup no longer matches.
     """
-    path = _canonicalize_kg_path(_resolve_kg_path())
-    for attempt in range(2):
-        kg = _get_kg(path)
-        try:
-            return op(kg)
-        except sqlite3.ProgrammingError:
-            if attempt == 0:
-                with _kg_cache_lock:
-                    if _kg_by_path.get(path) is kg:
-                        _kg_by_path.pop(path, None)
-                continue
-            raise
+    pass
 
 
 _client_cache = None
@@ -298,10 +274,7 @@ def _is_transient_index_error(result) -> bool:
     # HNSW flush window after a bulk CLI mine — SQLite rows are
     # committed but the binary segment metadata isn't flushed yet.
     # Self-heals once the flush completes (~30-60s). See issue #1315.
-    if not isinstance(result, dict):
-        return False
-    err = result.get("error", "")
-    return isinstance(err, str) and ("Error finding id" in err or "Internal error" in err)
+    pass
 
 
 def _force_chroma_cache_reset() -> None:
@@ -310,26 +283,7 @@ def _force_chroma_cache_reset() -> None:
     # state. Without clearing _DEFAULT_BACKEND._clients the retry
     # would just hit the same stale handle, since tool_search routes
     # via search_memories -> palace.get_collection -> backend cache.
-    global \
-        _client_cache, \
-        _collection_cache, \
-        _palace_db_inode, \
-        _palace_db_mtime, \
-        _metadata_cache, \
-        _metadata_cache_time
-    _client_cache = None
-    _collection_cache = None
-    _palace_db_inode = 0
-    _palace_db_mtime = 0.0
-    _metadata_cache = None
-    _metadata_cache_time = 0
-    try:
-        from .palace import _DEFAULT_BACKEND
-
-        _DEFAULT_BACKEND._clients.pop(_config.palace_path, None)
-        _DEFAULT_BACKEND._freshness.pop(_config.palace_path, None)
-    except Exception:
-        pass
+    pass
 
 
 # ── Vector-search disabled flag (#1222) ──────────────────────────────────
@@ -609,24 +563,12 @@ def _safe_meta(meta):
     explicit and keeps the fix self-documenting at every call site:
     *metadata is always a dict by the time it leaves the boundary*.
     """
-    return meta if isinstance(meta, dict) else {}
+    pass
 
 
 def _fetch_all_metadata(col, where=None):
     """Paginate col.get() to avoid the 10K silent truncation limit."""
-    total = col.count()
-    all_meta = []
-    offset = 0
-    while offset < total:
-        kwargs = {"include": ["metadatas"], "limit": 1000, "offset": offset}
-        if where:
-            kwargs["where"] = where
-        batch = col.get(**kwargs)
-        if not batch["metadatas"]:
-            break
-        all_meta.extend(batch["metadatas"])
-        offset += len(batch["metadatas"])
-    return all_meta
+    pass
 
 
 _metadata_cache = None
@@ -637,26 +579,12 @@ _MAX_RESULTS = 100  # upper bound for search/list limit params
 
 def _get_cached_metadata(col, where=None):
     """Return cached metadata if fresh, else fetch and cache."""
-    global _metadata_cache, _metadata_cache_time
-    now = time.time()
-    if (
-        where is None
-        and _metadata_cache is not None
-        and (now - _metadata_cache_time) < _METADATA_CACHE_TTL
-    ):
-        return _metadata_cache
-    result = _fetch_all_metadata(col, where=where)
-    if where is None:
-        _metadata_cache = result
-        _metadata_cache_time = now
-    return result
+    pass
 
 
 def _sanitize_optional_name(value: str = None, field_name: str = "name") -> str:
     """Validate optional wing/room-style filters."""
-    if value is None or not value.strip():
-        return None
-    return sanitize_name(value, field_name)
+    pass
 
 
 # ==================== READ TOOLS ====================
@@ -671,67 +599,7 @@ def _tool_status_via_sqlite() -> dict:
     gets a working status response — and crucially the
     ``vector_disabled`` flag — without us touching the vector segment.
     """
-    import sqlite3 as _sqlite3
-
-    db_path = os.path.join(_config.palace_path, "chroma.sqlite3")
-    if not os.path.isfile(db_path):
-        return _no_palace()
-    collection_name = _config.collection_name
-
-    wings: dict = {}
-    rooms: dict = {}
-    total = 0
-    try:
-        conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-        try:
-            row = conn.execute(
-                """
-                SELECT COUNT(*)
-                FROM embeddings e
-                JOIN segments s ON e.segment_id = s.id
-                JOIN collections c ON s.collection = c.id
-                WHERE c.name = ?
-                """,
-                (collection_name,),
-            ).fetchone()
-            total = int(row[0]) if row and row[0] is not None else 0
-            for key, target in (("wing", wings), ("room", rooms)):
-                for value, count in conn.execute(
-                    """
-                    SELECT em.string_value, COUNT(*)
-                    FROM embedding_metadata em
-                    JOIN embeddings e ON em.id = e.id
-                    JOIN segments s ON e.segment_id = s.id
-                    JOIN collections c ON s.collection = c.id
-                    WHERE c.name = ?
-                      AND em.key = ?
-                      AND em.string_value IS NOT NULL
-                    GROUP BY em.string_value
-                    """,
-                    (collection_name, key),
-                ):
-                    target[value] = count
-        finally:
-            conn.close()
-    except _sqlite3.Error:
-        logger.exception("tool_status sqlite fallback read failed")
-
-    result = {
-        "total_drawers": total,
-        "wings": wings,
-        "rooms": rooms,
-        "protocol": PALACE_PROTOCOL,
-        "aaak_dialect": AAAK_SPEC,
-        "vector_disabled": True,
-        "vector_disabled_reason": _vector_disabled_reason,
-    }
-    if _vector_capacity_status:
-        result["hnsw_capacity"] = {
-            "sqlite_count": _vector_capacity_status.get("sqlite_count"),
-            "hnsw_count": _vector_capacity_status.get("hnsw_count"),
-            "divergence": _vector_capacity_status.get("divergence"),
-        }
-    return result
+    pass
 
 
 def tool_status():
@@ -739,41 +607,7 @@ def tool_status():
     # #1222 failure mode, opening the persistent client to call .count()
     # can segfault — short-circuit to a pure-sqlite path when divergence
     # is detected so status stays reachable.
-    db_exists = os.path.isfile(os.path.join(_config.palace_path, "chroma.sqlite3"))
-    _refresh_vector_disabled_flag()
-
-    if _vector_disabled:
-        return _tool_status_via_sqlite()
-
-    # Use create=True only when a palace DB already exists on disk -- this
-    # bootstraps the ChromaDB collection on a valid-but-empty palace without
-    # accidentally creating a palace in a non-existent directory (#830).
-    col = _get_collection(create=db_exists)
-    if not col:
-        return _no_palace()
-    count = col.count()
-    wings = {}
-    rooms = {}
-    result = {
-        "total_drawers": count,
-        "wings": wings,
-        "rooms": rooms,
-        "protocol": PALACE_PROTOCOL,
-        "aaak_dialect": AAAK_SPEC,
-    }
-    try:
-        all_meta = _get_cached_metadata(col)
-        for m in all_meta:
-            m = m or {}
-            w = m.get("wing", "unknown")
-            r = m.get("room", "unknown")
-            wings[w] = wings.get(w, 0) + 1
-            rooms[r] = rooms.get(r, 0) + 1
-    except Exception as e:
-        logger.exception("tool_status metadata fetch failed")
-        result["error"] = str(e)
-        result["partial"] = True
-    return result
+    pass
 
 
 # ── AAAK Dialect Spec ─────────────────────────────────────────────────────────
@@ -810,68 +644,15 @@ When WRITING AAAK: use entity codes, mark emotions, keep structure tight."""
 
 
 def tool_list_wings():
-    col = _get_collection()
-    if not col:
-        return _no_palace()
-    wings = {}
-    result = {"wings": wings}
-    try:
-        all_meta = _get_cached_metadata(col)
-        for m in all_meta:
-            m = m or {}
-            w = m.get("wing", "unknown")
-            wings[w] = wings.get(w, 0) + 1
-    except Exception as e:
-        logger.exception("tool_list_wings metadata fetch failed")
-        result["error"] = str(e)
-        result["partial"] = True
-    return result
+    pass
 
 
 def tool_list_rooms(wing: str = None):
-    try:
-        wing = _sanitize_optional_name(wing, "wing")
-    except ValueError as e:
-        return {"error": str(e)}
-    col = _get_collection()
-    if not col:
-        return _no_palace()
-    rooms = {}
-    result = {"wing": wing or "all", "rooms": rooms}
-    try:
-        where = {"wing": wing} if wing else None
-        all_meta = _fetch_all_metadata(col, where=where)
-        for m in all_meta:
-            m = m or {}
-            r = m.get("room", "unknown")
-            rooms[r] = rooms.get(r, 0) + 1
-    except Exception as e:
-        logger.exception("tool_list_rooms metadata fetch failed")
-        result["error"] = str(e)
-        result["partial"] = True
-    return result
+    pass
 
 
 def tool_get_taxonomy():
-    col = _get_collection()
-    if not col:
-        return _no_palace()
-    taxonomy = {}
-    result = {"taxonomy": taxonomy}
-    try:
-        all_meta = _get_cached_metadata(col)
-        for m in all_meta:
-            m = m or {}
-            w = m.get("wing", "unknown")
-            r = m.get("room", "unknown")
-            if w not in taxonomy:
-                taxonomy[w] = {}
-            taxonomy[w][r] = taxonomy[w].get(r, 0) + 1
-    except Exception as e:
-        logger.exception("tool_get_taxonomy metadata fetch failed")
-        result["error"] = str(e)
-        result["partial"] = True
-    return result
+    pass
 
 
 def tool_search(
@@ -883,155 +664,31 @@ def tool_search(
     min_similarity: float = None,
     context: str = None,
 ):
-    limit = max(1, min(limit, _MAX_RESULTS))
-    try:
-        wing = _sanitize_optional_name(wing, "wing")
-        room = _sanitize_optional_name(room, "room")
-    except ValueError as e:
-        return {"error": str(e)}
-    # Backwards compat: accept old name
-    # Backwards compat: convert old similarity scale (higher=stricter) to
-    # distance scale (lower=stricter). Similarity 0.8 → distance 0.2.
-    dist = (1.0 - min_similarity) if min_similarity is not None else max_distance
-    # Mitigate system prompt contamination (Issue #333)
-    sanitized = sanitize_query(query)
-    # Ensure the vector-disabled probe has been run via the safe
-    # sqlite/pickle path before we touch chromadb. Calling _get_client()
-    # here would defeat the fallback — it constructs a PersistentClient
-    # which can segfault on segment load in the #1222 failure mode.
-    _refresh_vector_disabled_flag()
-    result = search_memories(
-        sanitized["clean_query"],
-        palace_path=_config.palace_path,
-        wing=wing,
-        room=room,
-        n_results=limit,
-        max_distance=dist,
-        vector_disabled=_vector_disabled,
-        collection_name=_config.collection_name,
-    )
-    if _is_transient_index_error(result):
-        # Post-bulk-write HNSW flush window (#1315): drop caches, give
-        # the segment a moment to settle, retry once. Caller never sees
-        # the transient unless the second attempt also fails.
-        _force_chroma_cache_reset()
-        time.sleep(2)
-        _refresh_vector_disabled_flag()
-        result = search_memories(
-            sanitized["clean_query"],
-            palace_path=_config.palace_path,
-            wing=wing,
-            room=room,
-            n_results=limit,
-            max_distance=dist,
-            vector_disabled=_vector_disabled,
-        )
-        if not _is_transient_index_error(result):
-            result["index_recovered"] = True
-    if _vector_disabled:
-        result["vector_disabled"] = True
-        result["vector_disabled_reason"] = _vector_disabled_reason
-    # Attach sanitizer metadata for transparency
-    if sanitized["was_sanitized"]:
-        result["query_sanitized"] = True
-        result["sanitizer"] = {
-            "method": sanitized["method"],
-            "original_length": sanitized["original_length"],
-            "clean_length": sanitized["clean_length"],
-            "clean_query": sanitized["clean_query"],
-        }
-    if context:
-        result["context_received"] = True
-    return result
+    pass
 
 
 def tool_check_duplicate(content: str, threshold: float = 0.9):
-    _refresh_vector_disabled_flag()
-    if _vector_disabled:
-        # Without a usable HNSW we can't compute cosine similarity for
-        # near-duplicate detection. Report the limitation rather than
-        # silently returning "not a duplicate" — false negatives here
-        # would let the AI re-file content the palace already holds.
-        return {
-            "is_duplicate": False,
-            "matches": [],
-            "vector_disabled": True,
-            "vector_disabled_reason": _vector_disabled_reason,
-            "hint": (
-                "duplicate detection requires vector search; run `mempalace repair` to restore"
-            ),
-        }
-    col = _get_collection()
-    if not col:
-        return _no_palace()
-    try:
-        content = strip_lone_surrogates(content)
-        results = col.query(
-            query_texts=[content],
-            n_results=5,
-            include=["metadatas", "documents", "distances"],
-        )
-        duplicates = []
-        if results["ids"] and results["ids"][0]:
-            for i, drawer_id in enumerate(results["ids"][0]):
-                dist = results["distances"][0][i]
-                similarity = round(max(0.0, 1 - dist), 3)
-                if similarity >= threshold:
-                    # Chroma 1.5.x can return None for partially-flushed rows;
-                    # coerce to empty sentinels so downstream .get() is safe.
-                    meta = _safe_meta(results["metadatas"][0][i])
-                    doc = results["documents"][0][i] or ""
-                    duplicates.append(
-                        {
-                            "id": drawer_id,
-                            "wing": meta.get("wing", "?"),
-                            "room": meta.get("room", "?"),
-                            "similarity": similarity,
-                            "content": doc[:200] + "..." if len(doc) > 200 else doc,
-                        }
-                    )
-        return {
-            "is_duplicate": len(duplicates) > 0,
-            "matches": duplicates,
-        }
-    except Exception:
-        logger.exception("check_duplicate failed")
-        return {"error": "Duplicate check failed"}
+    pass
 
 
 def tool_get_aaak_spec():
     """Return the AAAK dialect specification."""
-    return {"aaak_spec": AAAK_SPEC}
+    pass
 
 
 def tool_traverse_graph(start_room: str, max_hops: int = 2):
     """Walk the palace graph from a room. Find connected ideas across wings."""
-    max_hops = max(1, min(max_hops, 10))
-    col = _get_collection()
-    if not col:
-        return _no_palace()
-    return traverse(start_room, col=col, max_hops=max_hops)
+    pass
 
 
 def tool_find_tunnels(wing_a: str = None, wing_b: str = None):
     """Find rooms that bridge two wings — the hallways connecting domains."""
-    try:
-        wing_a = _sanitize_optional_name(wing_a, "wing_a")
-        wing_b = _sanitize_optional_name(wing_b, "wing_b")
-    except ValueError as e:
-        return {"error": str(e)}
-    col = _get_collection()
-    if not col:
-        return _no_palace()
-    return find_tunnels(wing_a, wing_b, col=col)
+    pass
 
 
 def tool_graph_stats():
     """Palace graph overview: nodes, tunnels, edges, connectivity."""
-    col = _get_collection()
-    if not col:
-        return _no_palace()
-    return graph_stats(col=col)
+    pass
 
 
 def tool_create_tunnel(
@@ -1049,54 +706,22 @@ def tool_create_tunnel(
     Example: an API design discussion in project_api connects to the
     database schema in project_database.
     """
-    # sanitize_name and create_tunnel both raise ValueError for invalid or
-    # missing endpoints (empty/non-string names, and create_tunnel's
-    # room-existence checks). Catch both so the real reason is surfaced
-    # instead of escaping and being wrapped as the opaque "Internal tool
-    # error" (#1473), mirroring sibling tools.
-    try:
-        source_wing = sanitize_name(source_wing, "source_wing")
-        source_room = sanitize_name(source_room, "source_room")
-        target_wing = sanitize_name(target_wing, "target_wing")
-        target_room = sanitize_name(target_room, "target_room")
-        return create_tunnel(
-            source_wing,
-            source_room,
-            target_wing,
-            target_room,
-            label=label,
-            source_drawer_id=source_drawer_id,
-            target_drawer_id=target_drawer_id,
-        )
-    except ValueError as e:
-        return {"error": str(e)}
+    pass
 
 
 def tool_list_tunnels(wing: str = None):
     """List all explicit cross-wing tunnels, optionally filtered by wing."""
-    try:
-        wing = _sanitize_optional_name(wing, "wing")
-    except ValueError as e:
-        return {"error": str(e)}
-    return list_tunnels(wing)
+    pass
 
 
 def tool_delete_tunnel(tunnel_id: str):
     """Delete an explicit tunnel by its ID."""
-    if not tunnel_id or not isinstance(tunnel_id, str):
-        return {"error": "tunnel_id is required"}
-    return delete_tunnel(tunnel_id)
+    pass
 
 
 def tool_follow_tunnels(wing: str, room: str):
     """Follow explicit tunnels from a room to see connected drawers in other wings."""
-    try:
-        wing = sanitize_name(wing, "wing")
-        room = sanitize_name(room, "room")
-    except ValueError as e:
-        return {"error": str(e)}
-    col = _get_collection()
-    return follow_tunnels(wing, room, col=col)
+    pass
 
 
 # ==================== WRITE TOOLS ====================
@@ -1117,356 +742,32 @@ def tool_add_drawer(
     ``tool_delete_drawer(drawer_id)`` report "not found" on the chunked
     path because no row is stored under the logical group id.
     """
-    global _metadata_cache
-    try:
-        wing = sanitize_name(wing, "wing")
-        room = sanitize_name(room, "room")
-        content = sanitize_content(content)
-        if source_file:
-            source_file = strip_lone_surrogates(source_file)
-        added_by = strip_lone_surrogates(added_by)
-    except ValueError as e:
-        return {"success": False, "error": str(e)}
-
-    col = _get_collection(create=True)
-    if not col:
-        return _no_palace()
-
-    drawer_id = (
-        f"drawer_{wing}_{room}_{hashlib.sha256((wing + room + content).encode()).hexdigest()[:24]}"
-    )
-
-    _wal_log(
-        "add_drawer",
-        {
-            "drawer_id": drawer_id,
-            "wing": wing,
-            "room": room,
-            "added_by": added_by,
-            "content_length": len(content),
-            "content_preview": content[:200],
-        },
-    )
-
-    chunk_size = _config.chunk_size
-    base_meta = {
-        "wing": wing,
-        "room": room,
-        "source_file": source_file or "",
-        "added_by": added_by,
-        "filed_at": datetime.now().isoformat(),
-    }
-
-    # Idempotency. Three cases to detect a prior committed write:
-    # (a) Single-doc path: drawer_id row exists (the only id used).
-    # (b) Chunked path: probe the LAST chunk id — its presence implies
-    #     every earlier chunk also landed, since the batched upsert
-    #     is all-or-nothing.
-    # (c) Legacy pre-#1539 single-row write of oversized content under
-    #     drawer_id: probe drawer_id alongside the last chunk id so a
-    #     re-call with identical oversized content does not duplicate
-    #     the legacy row by adding fresh chunks under different ids.
-    if len(content) <= chunk_size:
-        idempotency_probe_ids = [drawer_id]
-    else:
-        last_chunk_idx = (len(content) - 1) // chunk_size
-        idempotency_probe_ids = [drawer_id, f"{drawer_id}_chunk_{last_chunk_idx:06d}"]
-    try:
-        existing = col.get(ids=idempotency_probe_ids, include=[])
-        if existing.ids:
-            return {"success": True, "reason": "already_exists", "drawer_id": drawer_id}
-    except Exception:
-        logger.debug("Idempotency pre-check failed for %s", idempotency_probe_ids, exc_info=True)
-
-    try:
-        if len(content) <= chunk_size:
-            col.upsert(
-                ids=[drawer_id],
-                documents=[content],
-                metadatas=[{**base_meta, "chunk_index": 0}],
-            )
-            inserted = col.get(ids=[drawer_id], include=[])
-            if not inserted.ids:
-                raise RuntimeError(
-                    "Drawer write was acknowledged but the new ID is not readable. "
-                    "The palace index may be stale; run reconnect or repair."
-                )
-            _metadata_cache = None
-            logger.info(f"Filed drawer: {drawer_id} → {wing}/{room}")
-            return {
-                "success": True,
-                "drawer_id": drawer_id,
-                "wing": wing,
-                "room": room,
-                "chunks": 1,
-            }
-
-        # Oversized content: split into bounded per-chunk drawers so the
-        # embedding model never sees a document above ``chunk_size``.
-        # Single batched ``upsert`` so the embedding pass either commits
-        # every chunk or none — no half-written palace if the embedding
-        # model fails mid-loop (#1539).
-        chunk_ids: list[str] = []
-        chunk_docs: list[str] = []
-        chunk_metas: list[dict] = []
-        for i in range(0, len(content), chunk_size):
-            chunk_idx = i // chunk_size
-            chunk_ids.append(f"{drawer_id}_chunk_{chunk_idx:06d}")
-            chunk_docs.append(content[i : i + chunk_size])
-            chunk_metas.append(
-                {**base_meta, "chunk_index": chunk_idx, "parent_drawer_id": drawer_id}
-            )
-        col.upsert(ids=chunk_ids, documents=chunk_docs, metadatas=chunk_metas)
-        # Probe the LAST chunk id, not the first — its presence confirms
-        # the whole batch landed, not just the leading row.
-        inserted = col.get(ids=[chunk_ids[-1]], include=[])
-        if not inserted.ids:
-            raise RuntimeError(
-                "Drawer write was acknowledged but the new ID is not readable. "
-                "The palace index may be stale; run reconnect or repair."
-            )
-        _metadata_cache = None
-        logger.info(f"Filed drawer: {drawer_id} → {wing}/{room} ({len(chunk_ids)} chunks)")
-        return {
-            "success": True,
-            "drawer_id": drawer_id,
-            "wing": wing,
-            "room": room,
-            "chunks": len(chunk_ids),
-            "chunk_ids": chunk_ids,
-        }
-    except Exception as e:
-        return {"success": False, "error": str(e)}
+    pass
 
 
 def tool_delete_drawer(drawer_id: str):
     """Delete a single drawer by ID."""
-    global _metadata_cache
-    col = _get_collection()
-    if not col:
-        return _no_palace()
-    existing = col.get(ids=[drawer_id])
-    if not existing["ids"]:
-        return {"success": False, "error": f"Drawer not found: {drawer_id}"}
-
-    # Log the deletion with the content being removed for audit trail
-    deleted_content = existing.get("documents", [""])[0] if existing.get("documents") else ""
-    deleted_meta = _safe_meta(
-        existing.get("metadatas", [{}])[0] if existing.get("metadatas") else {}
-    )
-    _wal_log(
-        "delete_drawer",
-        {
-            "drawer_id": drawer_id,
-            "deleted_meta": deleted_meta,
-            "content_preview": deleted_content[:200],
-        },
-    )
-
-    try:
-        col.delete(ids=[drawer_id])
-        _metadata_cache = None
-        logger.info(f"Deleted drawer: {drawer_id}")
-        return {"success": True, "drawer_id": drawer_id}
-    except Exception as e:
-        return {"success": False, "error": str(e)}
+    pass
 
 
 def tool_sync(project_dir: str = None, wing: str = None, apply: bool = False):
     """Prune drawers whose source files are gitignored, missing, or moved (#1252)."""
-    global _metadata_cache
-    from .palace import MineAlreadyRunning
-    from .sync import sync_palace
-
-    if not _config.palace_path:
-        np = _no_palace()
-        return {"success": False, "error": np.get("error", "no palace"), "hint": np.get("hint")}
-    project_dirs = [project_dir] if project_dir else None
-    try:
-        try:
-            report = sync_palace(
-                palace_path=_config.palace_path,
-                project_dirs=project_dirs,
-                wing=wing,
-                dry_run=not apply,
-                wal_log=_wal_log,
-            )
-            return {"success": True, **report}
-        # Order matters: typed handlers must precede the bare Exception
-        # below, otherwise MineAlreadyRunning and ValueError fall into the
-        # generic "sync failed" branch and break the structured-error tests.
-        except MineAlreadyRunning as exc:
-            return {
-                "success": False,
-                "error": f"another mine is in progress: {exc}",
-                "error_class": "LockHeldByOtherProcess",
-            }
-        except ValueError as exc:
-            return {"success": False, "error": str(exc)}
-        except Exception as exc:
-            return {"success": False, "error": f"sync failed: {exc}"}
-    finally:
-        if apply:
-            _metadata_cache = None
+    pass
 
 
 def tool_get_drawer(drawer_id: str):
     """Fetch a single drawer by ID. Returns full content and metadata."""
-    col = _get_collection()
-    if not col:
-        return _no_palace()
-    try:
-        result = col.get(ids=[drawer_id], include=["documents", "metadatas"])
-        if not result["ids"]:
-            return {"error": f"Drawer not found: {drawer_id}"}
-        meta = _safe_meta(result["metadatas"][0])
-        doc = result["documents"][0]
-        # source_file is the absolute filesystem path written by the
-        # miners. Reduce to its basename before handing it to the MCP
-        # client — same threat model as the palace_path leak fix:
-        # nested-agent / multi-server topologies treat the client as a
-        # separate trust domain. Basename preserves citation utility.
-        # Mirrors the searcher.search_memories() return shape.
-        safe_meta = dict(meta) if meta else {}
-        if safe_meta.get("source_file"):
-            safe_meta["source_file"] = Path(safe_meta["source_file"]).name
-        return {
-            "drawer_id": drawer_id,
-            "content": doc,
-            "wing": safe_meta.get("wing", ""),
-            "room": safe_meta.get("room", ""),
-            "metadata": safe_meta,
-        }
-    except Exception as e:
-        return {"error": str(e)}
+    pass
 
 
 def tool_list_drawers(wing: str = None, room: str = None, limit: int = 20, offset: int = 0):
     """List drawers with pagination. Optional wing/room filter."""
-    limit = max(1, min(limit, _MAX_RESULTS))
-    offset = max(0, offset)
-    try:
-        wing = _sanitize_optional_name(wing, "wing")
-        room = _sanitize_optional_name(room, "room")
-    except ValueError as e:
-        return {"error": str(e)}
-    col = _get_collection()
-    if not col:
-        return _no_palace()
-    try:
-        where = None
-        conditions = []
-        if wing:
-            conditions.append({"wing": wing})
-        if room:
-            conditions.append({"room": room})
-        if len(conditions) == 1:
-            where = conditions[0]
-        elif len(conditions) > 1:
-            where = {"$and": conditions}
-
-        kwargs = {"include": ["documents", "metadatas"], "limit": limit, "offset": offset}
-        if where:
-            kwargs["where"] = where
-        result = col.get(**kwargs)
-
-        # Compute total matching drawers for pagination.
-        if where:
-            total_result = col.get(where=where, include=[])
-            total = len(total_result["ids"])
-        else:
-            total = col.count()
-
-        drawers = []
-        for i, did in enumerate(result["ids"]):
-            meta = _safe_meta(result["metadatas"][i])
-            doc = result["documents"][i]
-            drawers.append(
-                {
-                    "drawer_id": did,
-                    "wing": meta.get("wing", ""),
-                    "room": meta.get("room", ""),
-                    "content_preview": doc[:200] + "..." if len(doc) > 200 else doc,
-                }
-            )
-        return {
-            "drawers": drawers,
-            "total": total,
-            "count": len(drawers),
-            "offset": offset,
-            "limit": limit,
-        }
-    except Exception as e:
-        return {"error": str(e)}
+    pass
 
 
 def tool_update_drawer(drawer_id: str, content: str = None, wing: str = None, room: str = None):
     """Update an existing drawer's content and/or metadata."""
-    global _metadata_cache
-
-    if content is None and wing is None and room is None:
-        return {"success": True, "drawer_id": drawer_id, "noop": True}
-
-    col = _get_collection()
-    if not col:
-        return _no_palace()
-    try:
-        existing = col.get(ids=[drawer_id], include=["documents", "metadatas"])
-        if not existing["ids"]:
-            return {"success": False, "error": f"Drawer not found: {drawer_id}"}
-
-        old_meta = _safe_meta(existing["metadatas"][0])
-        old_doc = existing["documents"][0]
-
-        new_doc = old_doc
-        if content is not None:
-            try:
-                new_doc = sanitize_content(content)
-            except ValueError as e:
-                return {"success": False, "error": str(e)}
-
-        new_meta = dict(old_meta)
-        if wing is not None:
-            try:
-                new_meta["wing"] = sanitize_name(wing, "wing")
-            except ValueError as e:
-                return {"success": False, "error": str(e)}
-        if room is not None:
-            try:
-                new_meta["room"] = sanitize_name(room, "room")
-            except ValueError as e:
-                return {"success": False, "error": str(e)}
-
-        _wal_log(
-            "update_drawer",
-            {
-                "drawer_id": drawer_id,
-                "old_wing": old_meta.get("wing", ""),
-                "old_room": old_meta.get("room", ""),
-                "new_wing": new_meta.get("wing", ""),
-                "new_room": new_meta.get("room", ""),
-                "content_changed": content is not None,
-                "content_preview": new_doc[:200] if content is not None else None,
-            },
-        )
-
-        update_kwargs = {"ids": [drawer_id]}
-        if content is not None:
-            update_kwargs["documents"] = [new_doc]
-        update_kwargs["metadatas"] = [new_meta]
-        col.update(**update_kwargs)
-
-        _metadata_cache = None
-
-        logger.info(f"Updated drawer: {drawer_id}")
-        return {
-            "success": True,
-            "drawer_id": drawer_id,
-            "wing": new_meta.get("wing", ""),
-            "room": new_meta.get("room", ""),
-        }
-    except Exception as e:
-        return {"success": False, "error": str(e)}
+    pass
 
 
 # ==================== KNOWLEDGE GRAPH ====================
@@ -1474,17 +775,7 @@ def tool_update_drawer(drawer_id: str, content: str = None, wing: str = None, ro
 
 def tool_kg_query(entity: str, as_of: str = None, direction: str = "both"):
     """Query the knowledge graph for an entity's relationships."""
-    try:
-        entity = sanitize_kg_value(entity, "entity")
-        as_of = sanitize_iso_temporal(as_of, "as_of")
-    except ValueError as e:
-        return {"error": str(e)}
-
-    if direction not in ("outgoing", "incoming", "both"):
-        return {"error": "direction must be 'outgoing', 'incoming', or 'both'"}
-
-    results = _call_kg(lambda kg: kg.query_entity(entity, as_of=as_of, direction=direction))
-    return {"entity": entity, "as_of": as_of, "facts": results, "count": len(results)}
+    pass
 
 
 def tool_kg_add(
@@ -1506,42 +797,7 @@ def tool_kg_add(
     Temporal values accept either ``YYYY-MM-DD`` or canonical UTC datetimes in
     the form ``YYYY-MM-DDTHH:MM:SSZ``.
     """
-    try:
-        subject = sanitize_kg_value(subject, "subject")
-        predicate = sanitize_name(predicate, "predicate")
-        object = sanitize_kg_value(object, "object")
-        valid_from = sanitize_iso_temporal(valid_from, "valid_from")
-        valid_to = sanitize_iso_temporal(valid_to, "valid_to")
-    except ValueError as e:
-        return {"success": False, "error": str(e)}
-
-    _wal_log(
-        "kg_add",
-        {
-            "subject": subject,
-            "predicate": predicate,
-            "object": object,
-            "valid_from": valid_from,
-            "valid_to": valid_to,
-            "source_closet": source_closet,
-            "source_file": source_file,
-            "source_drawer_id": source_drawer_id,
-        },
-    )
-
-    triple_id = _call_kg(
-        lambda kg: kg.add_triple(
-            subject,
-            predicate,
-            object,
-            valid_from=valid_from,
-            valid_to=valid_to,
-            source_closet=source_closet,
-            source_file=source_file,
-            source_drawer_id=source_drawer_id,
-        )
-    )
-    return {"success": True, "triple_id": triple_id, "fact": f"{subject} → {predicate} → {object}"}
+    pass
 
 
 def tool_kg_invalidate(subject: str, predicate: str, object: str, ended: str = None):
@@ -1554,48 +810,17 @@ def tool_kg_invalidate(subject: str, predicate: str, object: str, ended: str = N
     Temporal values accept either ``YYYY-MM-DD`` or canonical UTC datetimes in
     the form ``YYYY-MM-DDTHH:MM:SSZ``.
     """
-    try:
-        subject = sanitize_kg_value(subject, "subject")
-        predicate = sanitize_name(predicate, "predicate")
-        object = sanitize_kg_value(object, "object")
-        ended = sanitize_iso_temporal(ended, "ended")
-    except ValueError as e:
-        return {"success": False, "error": str(e)}
-
-    resolved_ended = ended or date.today().isoformat()
-
-    _wal_log(
-        "kg_invalidate",
-        {
-            "subject": subject,
-            "predicate": predicate,
-            "object": object,
-            "ended": resolved_ended,
-        },
-    )
-
-    _call_kg(lambda kg: kg.invalidate(subject, predicate, object, ended=resolved_ended))
-    return {
-        "success": True,
-        "fact": f"{subject} → {predicate} → {object}",
-        "ended": resolved_ended,
-    }
+    pass
 
 
 def tool_kg_timeline(entity: str = None):
     """Get chronological timeline of facts, optionally for one entity."""
-    if entity is not None:
-        try:
-            entity = sanitize_kg_value(entity, "entity")
-        except ValueError as e:
-            return {"error": str(e)}
-    results = _call_kg(lambda kg: kg.timeline(entity))
-    return {"entity": entity or "all", "timeline": results, "count": len(results)}
+    pass
 
 
 def tool_kg_stats():
     """Knowledge graph overview: entities, triples, relationship types."""
-    return _call_kg(lambda kg: kg.stats())
+    pass
 
 
 # ==================== AGENT DIARY ====================
@@ -1741,59 +966,7 @@ def tool_diary_read(agent_name: str, last_n: int = 10, wing: str = ""):
     pre-fix mixed-case agent names will not match the lowercase filter;
     use ``mempalace repair`` to migrate legacy data if needed.
     """
-    try:
-        agent_name = sanitize_name(agent_name, "agent_name").lower()
-        if wing:
-            wing = sanitize_name(wing)
-    except ValueError as e:
-        return {"error": str(e)}
-    last_n = max(1, min(last_n, 100))
-    col = _get_collection()
-    if not col:
-        return _no_palace()
-
-    # Build filter: always scope by agent + room=diary. Wing is optional —
-    # when empty, return entries across all wings for this agent (matches
-    # the #1097 empty-string-as-no-filter convention for LLM ergonomics).
-    conditions = [{"room": "diary"}, {"agent": agent_name}]
-    if wing:
-        conditions.insert(0, {"wing": wing})
-
-    try:
-        results = col.get(
-            where={"$and": conditions},
-            include=["documents", "metadatas"],
-            limit=10000,
-        )
-
-        if not results["ids"]:
-            return {"agent": agent_name, "entries": [], "message": "No diary entries yet."}
-
-        # Combine and sort by timestamp
-        entries = []
-        for doc, meta in zip(results["documents"], results["metadatas"]):
-            meta = _safe_meta(meta)
-            entries.append(
-                {
-                    "date": meta.get("date", ""),
-                    "timestamp": meta.get("filed_at", ""),
-                    "topic": meta.get("topic", ""),
-                    "content": doc,
-                }
-            )
-
-        entries.sort(key=lambda x: x["timestamp"], reverse=True)
-        entries = entries[:last_n]
-
-        return {
-            "agent": agent_name,
-            "entries": entries,
-            "total": len(results["ids"]),
-            "showing": len(entries),
-        }
-    except Exception:
-        logger.exception("diary_read failed")
-        return {"error": "Failed to read diary entries"}
+    pass
 
 
 def tool_hook_settings(silent_save: bool = None, desktop_toast: bool = None):
@@ -1807,68 +980,12 @@ def tool_hook_settings(silent_save: bool = None, desktop_toast: bool = None):
 
     Call with no arguments to see current settings.
     """
-    from .config import MempalaceConfig
-
-    try:
-        config = MempalaceConfig()
-    except Exception as e:
-        return {"success": False, "error": str(e)}
-
-    changed = []
-    if silent_save is not None:
-        config.set_hook_setting("silent_save", silent_save)
-        changed.append(f"silent_save → {silent_save}")
-    if desktop_toast is not None:
-        config.set_hook_setting("desktop_toast", desktop_toast)
-        changed.append(f"desktop_toast → {desktop_toast}")
-
-    # Re-read to return current state
-    try:
-        config = MempalaceConfig()
-    except Exception:
-        logger.debug("Could not re-read config after update", exc_info=True)
-
-    result = {
-        "success": True,
-        "settings": {
-            "silent_save": config.hook_silent_save,
-            "desktop_toast": config.hook_desktop_toast,
-        },
-    }
-    if changed:
-        result["updated"] = changed
-    return result
+    pass
 
 
 def tool_memories_filed_away():
     """Acknowledge the latest silent checkpoint. Returns a short summary."""
-    state_dir = Path.home() / ".mempalace" / "hook_state"
-    ack_file = state_dir / "last_checkpoint"
-    if not ack_file.is_file():
-        return {
-            "status": "quiet",
-            "message": "No recent journal entry",
-            "count": 0,
-            "timestamp": None,
-        }
-    try:
-        data = json.loads(ack_file.read_text(encoding="utf-8"))
-        ack_file.unlink(missing_ok=True)
-        msgs = data.get("msgs", 0)
-        return {
-            "status": "ok",
-            "message": f"\u2726 {msgs} messages tucked into drawers",
-            "count": msgs,
-            "timestamp": data.get("ts", None),
-        }
-    except (json.JSONDecodeError, OSError):
-        ack_file.unlink(missing_ok=True)
-        return {
-            "status": "error",
-            "message": "\u2726 Journal entry filed in the palace",
-            "count": 0,
-            "timestamp": None,
-        }
+    pass
 
 
 # ==================== SETTINGS TOOLS ====================
@@ -1881,85 +998,7 @@ def tool_reconnect():
     or replace ``knowledge_graph.sqlite3`` directly, which can leave the
     in-memory HNSW index stale or pin a closed-on-disk SQLite connection.
     """
-    global \
-        _client_cache, \
-        _collection_cache, \
-        _palace_db_inode, \
-        _palace_db_mtime, \
-        _vector_disabled, \
-        _vector_disabled_reason
-    from . import palace as palace_module
-
-    close_errors = []
-    try:
-        palace_module._DEFAULT_BACKEND.close_palace(_config.palace_path)
-    except Exception as exc:
-        logger.debug("Failed to close shared palace backend during reconnect", exc_info=True)
-        close_errors.append(f"backend close_palace failed: {exc}")
-    try:
-        from chromadb.api.client import SharedSystemClient
-
-        clear_system_cache = getattr(SharedSystemClient, "clear_system_cache", None)
-        if callable(clear_system_cache):
-            clear_system_cache()
-        else:
-            logger.debug(
-                "SharedSystemClient.clear_system_cache is unavailable; skipping shared Chroma cache clear during reconnect"
-            )
-    except Exception as exc:
-        logger.debug(
-            "Failed to clear Chroma shared system cache during reconnect",
-            exc_info=True,
-        )
-        close_errors.append(f"shared Chroma cache clear failed: {exc}")
-    _client_cache = None
-    _collection_cache = None
-    _palace_db_inode = 0
-    _palace_db_mtime = 0.0
-    # Force probe re-run on next _get_client by clearing the flag now;
-    # _refresh_vector_disabled_flag will re-set it if the divergence
-    # still applies after the reconnect.
-    _vector_disabled = False
-    _vector_disabled_reason = ""
-    # Drain the per-path KnowledgeGraph cache so a replaced sqlite file is
-    # reopened on the next tool call rather than served from a stale handle.
-    with _kg_cache_lock:
-        for kg in _kg_by_path.values():
-            try:
-                kg.close()
-            except Exception:
-                pass
-        _kg_by_path.clear()
-    try:
-        col = _get_collection()
-        if col is None:
-            result = {
-                "success": False,
-                "message": "No palace found after reconnect",
-                "drawers": 0,
-                "vector_disabled": _vector_disabled,
-            }
-            if close_errors:
-                result["error"] = "; ".join(close_errors)
-            return result
-        if close_errors:
-            return {
-                "success": False,
-                "message": "Reconnect reopened the palace but failed to fully reset cached handles",
-                "drawers": col.count(),
-                "vector_disabled": _vector_disabled,
-                "vector_disabled_reason": _vector_disabled_reason,
-                "error": "; ".join(close_errors),
-            }
-        return {
-            "success": True,
-            "message": "Reconnected to palace",
-            "drawers": col.count(),
-            "vector_disabled": _vector_disabled,
-            "vector_disabled_reason": _vector_disabled_reason,
-        }
-    except Exception as e:
-        return {"success": False, "error": str(e)}
+    pass
 
 
 # ==================== MCP PROTOCOL ====================
@@ -2793,16 +1832,7 @@ def _start_idle_exit_watchdog() -> None:
     check_interval = min(60.0, timeout / 4)
 
     def _watchdog() -> None:
-        while True:
-            time.sleep(check_interval)
-            idle = time.monotonic() - _last_request_time
-            if idle >= timeout:
-                logger.info(
-                    "MCP server idle for %.1f h (limit %.1f h); exiting to release file handles.",
-                    idle / 3600,
-                    timeout / 3600,
-                )
-                os._exit(0)
+        pass
 
     t = threading.Thread(target=_watchdog, name="mcp-idle-watchdog", daemon=True)
     t.start()

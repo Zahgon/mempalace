@@ -665,42 +665,7 @@ def _merge_bm25_union_candidates(
     break the existing ``max_distance`` guarantee that hybrid results lie
     within the requested vector-distance bound.
     """
-    if max_distance > 0.0:
-        return
-
-    try:
-        bm25_extra = _bm25_only_via_sqlite(
-            query,
-            palace_path,
-            wing=wing,
-            room=room,
-            n_results=n_results * 3,
-            _include_internal=True,
-        ).get("results", [])
-    except Exception:
-        logger.debug("candidate_strategy=union: BM25 fetch failed", exc_info=True)
-        return
-
-    def _dedup_key(entry: dict):
-        full = entry.get("_source_file_full")
-        ci = entry.get("_chunk_index")
-        if full and ci is not None:
-            return (full, ci)
-        # Fall back to basename only when richer metadata is missing —
-        # avoids silently dropping candidates on legacy data while still
-        # giving chunk-precise dedup whenever the metadata is present.
-        return entry.get("source_file")
-
-    seen = {_dedup_key(h) for h in hits}
-    for bh in bm25_extra:
-        key = _dedup_key(bh)
-        if not key or key == "?" or key in seen:
-            continue
-        bh["distance"] = None
-        bh["effective_distance"] = None
-        bh["closet_boost"] = 0.0
-        hits.append(bh)
-        seen.add(key)
+    pass
 
 
 # Strategy dispatch — keeps search_memories' branch count under the

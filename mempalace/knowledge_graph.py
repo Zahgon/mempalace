@@ -71,14 +71,7 @@ def _temporal_end_key(value: Optional[str]) -> Optional[str]:
     Date-only valid_to values represent the whole day for backward
     compatibility with existing KG facts.
     """
-
-    if value is None:
-        return None
-
-    if _is_date_only_temporal(value):
-        return f"{value}T23:59:59Z"
-
-    return value
+    pass
 
 
 def _sql_temporal_start_expr(column: str) -> str:
@@ -140,42 +133,7 @@ class KnowledgeGraph:
         self._init_db()
 
     def _init_db(self):
-        conn = self._conn()
-        conn.executescript("""
-            PRAGMA journal_mode=WAL;
-
-            CREATE TABLE IF NOT EXISTS entities (
-                id TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                type TEXT DEFAULT 'unknown',
-                properties TEXT DEFAULT '{}',
-                created_at TEXT DEFAULT CURRENT_TIMESTAMP
-            );
-
-            CREATE TABLE IF NOT EXISTS triples (
-                id TEXT PRIMARY KEY,
-                subject TEXT NOT NULL,
-                predicate TEXT NOT NULL,
-                object TEXT NOT NULL,
-                valid_from TEXT,
-                valid_to TEXT,
-                confidence REAL DEFAULT 1.0,
-                source_closet TEXT,
-                source_file TEXT,
-                source_drawer_id TEXT,
-                adapter_name TEXT,
-                extracted_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (subject) REFERENCES entities(id),
-                FOREIGN KEY (object) REFERENCES entities(id)
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_triples_subject ON triples(subject);
-            CREATE INDEX IF NOT EXISTS idx_triples_object ON triples(object);
-            CREATE INDEX IF NOT EXISTS idx_triples_predicate ON triples(predicate);
-            CREATE INDEX IF NOT EXISTS idx_triples_valid ON triples(valid_from, valid_to);
-        """)
-        self._migrate_schema(conn)
-        conn.commit()
+        pass
 
     def _migrate_schema(self, conn):
         """Backwards-compatible schema migration for older triples tables.
@@ -187,11 +145,7 @@ class KnowledgeGraph:
         so we introspect the schema and only issue the ALTER when the column
         is missing.
         """
-        existing = {row["name"] for row in conn.execute("PRAGMA table_info(triples)")}
-        if "source_drawer_id" not in existing:
-            conn.execute("ALTER TABLE triples ADD COLUMN source_drawer_id TEXT")
-        if "adapter_name" not in existing:
-            conn.execute("ALTER TABLE triples ADD COLUMN adapter_name TEXT")
+        pass
 
     def _conn(self):
         if self._connection is None:
@@ -223,16 +177,7 @@ class KnowledgeGraph:
 
     def add_entity(self, name: str, entity_type: str = "unknown", properties: dict = None):
         """Add or update an entity node."""
-        eid = self._entity_id(name)
-        props = json.dumps(properties or {})
-        with self._lock:
-            conn = self._conn()
-            with conn:
-                conn.execute(
-                    "INSERT OR REPLACE INTO entities (id, name, type, properties) VALUES (?, ?, ?, ?)",
-                    (eid, name, entity_type, props),
-                )
-        return eid
+        pass
 
     def add_triple(
         self,
@@ -260,102 +205,11 @@ class KnowledgeGraph:
             add_triple("Max", "does", "swimming", valid_from="2025-01-01")
             add_triple("Alice", "worried_about", "Max injury", valid_from="2026-01-01")
         """
-
-        valid_from = sanitize_iso_temporal(valid_from, "valid_from")
-        valid_to = sanitize_iso_temporal(valid_to, "valid_to")
-
-        # Reject inverted intervals. Use temporal comparison keys rather than
-        # raw string comparison so legacy date-only values and canonical UTC
-        # datetimes can safely coexist.
-        if (
-            valid_from is not None
-            and valid_to is not None
-            and _temporal_end_key(valid_to) < _temporal_start_key(valid_from)
-        ):
-            raise ValueError(
-                f"valid_to={valid_to!r} is before valid_from={valid_from!r}; "
-                "an inverted interval would be invisible to every KG query"
-            )
-
-        sub_id = self._entity_id(subject)
-        obj_id = self._entity_id(obj)
-        pred = predicate.lower().replace(" ", "_")
-
-        # Auto-create entities if they don't exist
-        with self._lock:
-            conn = self._conn()
-            with conn:
-                conn.execute(
-                    "INSERT OR IGNORE INTO entities (id, name) VALUES (?, ?)",
-                    (sub_id, subject),
-                )
-                conn.execute(
-                    "INSERT OR IGNORE INTO entities (id, name) VALUES (?, ?)",
-                    (obj_id, obj),
-                )
-
-                # Check for existing identical triple
-                existing = conn.execute(
-                    "SELECT id FROM triples WHERE subject=? AND predicate=? AND object=? AND valid_to IS NULL",
-                    (sub_id, pred, obj_id),
-                ).fetchone()
-                if existing:
-                    return existing["id"]  # Already exists and still valid
-
-                triple_id = f"t_{sub_id}_{pred}_{obj_id}_{hashlib.sha256(f'{valid_from}{datetime.now().isoformat()}'.encode()).hexdigest()[:12]}"
-                conn.execute(
-                    """INSERT INTO triples (
-                        id, subject, predicate, object, valid_from, valid_to,
-                        confidence, source_closet, source_file,
-                        source_drawer_id, adapter_name
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        triple_id,
-                        sub_id,
-                        pred,
-                        obj_id,
-                        valid_from,
-                        valid_to,
-                        confidence,
-                        source_closet,
-                        source_file,
-                        source_drawer_id,
-                        adapter_name,
-                    ),
-                )
-                return triple_id
+        pass
 
     def invalidate(self, subject: str, predicate: str, obj: str, ended: str = None):
         """Mark a relationship as no longer valid (set valid_to date/time)."""
-        sub_id = self._entity_id(subject)
-        obj_id = self._entity_id(obj)
-        pred = predicate.lower().replace(" ", "_")
-        ended = sanitize_iso_temporal(ended or date.today().isoformat(), "ended")
-
-        with self._lock:
-            conn = self._conn()
-            with conn:
-                rows = conn.execute(
-                    "SELECT id, valid_from FROM triples "
-                    "WHERE subject=? AND predicate=? AND object=? AND valid_to IS NULL",
-                    (sub_id, pred, obj_id),
-                ).fetchall()
-
-                for row in rows:
-                    valid_from = row["valid_from"]
-                    if valid_from is not None and _temporal_end_key(ended) < _temporal_start_key(
-                        valid_from
-                    ):
-                        raise ValueError(
-                            f"valid_to={ended!r} is before valid_from={valid_from!r}; "
-                            "an inverted interval would be invisible to every KG query"
-                        )
-
-                conn.execute(
-                    "UPDATE triples SET valid_to=? "
-                    "WHERE subject=? AND predicate=? AND object=? AND valid_to IS NULL",
-                    (ended, sub_id, pred, obj_id),
-                )
+        pass
 
     # ── Query operations ──────────────────────────────────────────────────
 
@@ -426,103 +280,16 @@ class KnowledgeGraph:
 
     def query_relationship(self, predicate: str, as_of: str = None):
         """Get all triples with a given relationship type."""
-        as_of = sanitize_iso_temporal(as_of, "as_of")
-        pred = predicate.lower().replace(" ", "_")
-
-        query = """
-            SELECT t.*, s.name as sub_name, o.name as obj_name
-            FROM triples t
-            JOIN entities s ON t.subject = s.id
-            JOIN entities o ON t.object = o.id
-            WHERE t.predicate = ?
-        """
-        params = [pred]
-
-        if as_of:
-            temporal_sql, temporal_params = _temporal_filter_sql(as_of)
-            query += temporal_sql
-            params.extend(temporal_params)
-
-        results = []
-        with self._lock:
-            conn = self._conn()
-            for row in conn.execute(query, params).fetchall():
-                results.append(
-                    {
-                        "subject": row["sub_name"],
-                        "predicate": pred,
-                        "object": row["obj_name"],
-                        "valid_from": row["valid_from"],
-                        "valid_to": row["valid_to"],
-                        "current": row["valid_to"] is None,
-                    }
-                )
-        return results
+        pass
 
     def timeline(self, entity_name: str = None):
         """Get all facts in chronological order, optionally filtered by entity."""
-        with self._lock:
-            conn = self._conn()
-            if entity_name:
-                eid = self._entity_id(entity_name)
-                rows = conn.execute(
-                    """
-                    SELECT t.*, s.name as sub_name, o.name as obj_name
-                    FROM triples t
-                    JOIN entities s ON t.subject = s.id
-                    JOIN entities o ON t.object = o.id
-                    WHERE (t.subject = ? OR t.object = ?)
-                    ORDER BY t.valid_from ASC NULLS LAST
-                    LIMIT 100
-                """,
-                    (eid, eid),
-                ).fetchall()
-            else:
-                rows = conn.execute("""
-                    SELECT t.*, s.name as sub_name, o.name as obj_name
-                    FROM triples t
-                    JOIN entities s ON t.subject = s.id
-                    JOIN entities o ON t.object = o.id
-                    ORDER BY t.valid_from ASC NULLS LAST
-                    LIMIT 100
-                """).fetchall()
-
-        return [
-            {
-                "subject": r["sub_name"],
-                "predicate": r["predicate"],
-                "object": r["obj_name"],
-                "valid_from": r["valid_from"],
-                "valid_to": r["valid_to"],
-                "current": r["valid_to"] is None,
-            }
-            for r in rows
-        ]
+        pass
 
     # ── Stats ─────────────────────────────────────────────────────────────
 
     def stats(self):
-        with self._lock:
-            conn = self._conn()
-            entities = conn.execute("SELECT COUNT(*) as cnt FROM entities").fetchone()["cnt"]
-            triples = conn.execute("SELECT COUNT(*) as cnt FROM triples").fetchone()["cnt"]
-            current = conn.execute(
-                "SELECT COUNT(*) as cnt FROM triples WHERE valid_to IS NULL"
-            ).fetchone()["cnt"]
-            expired = triples - current
-            predicates = [
-                r["predicate"]
-                for r in conn.execute(
-                    "SELECT DISTINCT predicate FROM triples ORDER BY predicate"
-                ).fetchall()
-            ]
-        return {
-            "entities": entities,
-            "triples": triples,
-            "current_facts": current,
-            "expired_facts": expired,
-            "relationship_types": predicates,
-        }
+        pass
 
     # ── Seed from known facts ─────────────────────────────────────────────
 
@@ -531,45 +298,4 @@ class KnowledgeGraph:
         Seed the knowledge graph from fact_checker.py ENTITY_FACTS.
         This bootstraps the graph with known ground truth.
         """
-        for key, facts in entity_facts.items():
-            name = facts.get("full_name", key.capitalize())
-            etype = facts.get("type", "person")
-            self.add_entity(
-                name,
-                etype,
-                {
-                    "gender": facts.get("gender", ""),
-                    "birthday": facts.get("birthday", ""),
-                },
-            )
-
-            # Relationships
-            parent = facts.get("parent")
-            if parent:
-                self.add_triple(
-                    name, "child_of", parent.capitalize(), valid_from=facts.get("birthday")
-                )
-
-            partner = facts.get("partner")
-            if partner:
-                self.add_triple(name, "married_to", partner.capitalize())
-
-            relationship = facts.get("relationship", "")
-            if relationship == "daughter":
-                self.add_triple(
-                    name,
-                    "is_child_of",
-                    facts.get("parent", "").capitalize() or name,
-                    valid_from=facts.get("birthday"),
-                )
-            elif relationship == "husband":
-                self.add_triple(name, "is_partner_of", facts.get("partner", name).capitalize())
-            elif relationship == "brother":
-                self.add_triple(name, "is_sibling_of", facts.get("sibling", name).capitalize())
-            elif relationship == "dog":
-                self.add_triple(name, "is_pet_of", facts.get("owner", name).capitalize())
-                self.add_entity(name, "animal")
-
-            # Interests
-            for interest in facts.get("interests", []):
-                self.add_triple(name, "loves", interest.capitalize(), valid_from="2025-01-01")
+        pass

@@ -186,83 +186,7 @@ def _wikipedia_lookup(word: str) -> dict:
     ``allow_network=True`` in :meth:`EntityRegistry.research`.  The default
     behaviour of ``research()`` is local-only (no network calls).
     """
-    try:
-        url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(word)}"
-        req = urllib.request.Request(url, headers={"User-Agent": "MemPalace/1.0"})
-        with urllib.request.urlopen(req, timeout=5) as resp:
-            data = json.loads(resp.read())
-
-        page_type = data.get("type", "")
-        extract = data.get("extract", "").lower()
-        title = data.get("title", word)
-
-        # Disambiguation — look at description
-        if page_type == "disambiguation":
-            desc = data.get("description", "").lower()
-            if any(p in desc for p in ["name", "given name"]):
-                return {
-                    "inferred_type": "person",
-                    "confidence": 0.65,
-                    "wiki_summary": extract[:200],
-                    "wiki_title": title,
-                    "note": "disambiguation page with name entries",
-                }
-            return {
-                "inferred_type": "ambiguous",
-                "confidence": 0.4,
-                "wiki_summary": extract[:200],
-                "wiki_title": title,
-            }
-
-        # Check for name indicators
-        if any(phrase in extract for phrase in NAME_INDICATOR_PHRASES):
-            # Higher confidence if the word itself is described as a name
-            confidence = (
-                0.90
-                if any(
-                    f"{word.lower()} is a" in extract or f"{word.lower()} (name" in extract
-                    for _ in [1]
-                )
-                else 0.80
-            )
-            return {
-                "inferred_type": "person",
-                "confidence": confidence,
-                "wiki_summary": extract[:200],
-                "wiki_title": title,
-            }
-
-        # Check for place indicators
-        if any(phrase in extract for phrase in PLACE_INDICATOR_PHRASES):
-            return {
-                "inferred_type": "place",
-                "confidence": 0.80,
-                "wiki_summary": extract[:200],
-                "wiki_title": title,
-            }
-
-        # Found but doesn't match name/place patterns
-        return {
-            "inferred_type": "concept",
-            "confidence": 0.60,
-            "wiki_summary": extract[:200],
-            "wiki_title": title,
-        }
-
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            # Not in Wikipedia — this tells us nothing definitive about
-            # the word.  Return "unknown" so the caller can decide.
-            return {
-                "inferred_type": "unknown",
-                "confidence": 0.3,
-                "wiki_summary": None,
-                "wiki_title": None,
-                "note": "not found in Wikipedia",
-            }
-        return {"inferred_type": "unknown", "confidence": 0.0, "wiki_summary": None}
-    except (urllib.error.URLError, OSError, json.JSONDecodeError, KeyError):
-        return {"inferred_type": "unknown", "confidence": 0.0, "wiki_summary": None}
+    pass
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -377,19 +301,19 @@ class EntityRegistry:
 
     @property
     def mode(self) -> str:
-        return self._data.get("mode", "personal")
+        pass
 
     @property
     def people(self) -> dict:
-        return self._data.get("people", {})
+        pass
 
     @property
     def projects(self) -> list:
-        return self._data.get("projects", [])
+        pass
 
     @property
     def ambiguous_flags(self) -> list:
-        return self._data.get("ambiguous_flags", [])
+        pass
 
     # ── Seed from onboarding ─────────────────────────────────────────────────
 
@@ -458,55 +382,7 @@ class EntityRegistry:
              "name": canonical name if found,
              "needs_disambiguation": bool}
         """
-        # 1. Exact match in people registry
-        for canonical, info in self.people.items():
-            if word.lower() == canonical.lower() or word.lower() in [
-                a.lower() for a in info.get("aliases", [])
-            ]:
-                # Check if this is an ambiguous word
-                if word.lower() in self.ambiguous_flags and context:
-                    resolved = self._disambiguate(word, context, info)
-                    if resolved is not None:
-                        return resolved
-                return {
-                    "type": "person",
-                    "confidence": info["confidence"],
-                    "source": info["source"],
-                    "name": canonical,
-                    "context": info.get("contexts", ["personal"]),
-                    "needs_disambiguation": False,
-                }
-
-        # 2. Project match
-        for proj in self.projects:
-            if word.lower() == proj.lower():
-                return {
-                    "type": "project",
-                    "confidence": 1.0,
-                    "source": "onboarding",
-                    "name": proj,
-                    "needs_disambiguation": False,
-                }
-
-        # 3. Wiki cache
-        cache = self._data.get("wiki_cache", {})
-        for cached_word, cached_result in cache.items():
-            if word.lower() == cached_word.lower() and cached_result.get("confirmed"):
-                return {
-                    "type": cached_result["inferred_type"],
-                    "confidence": cached_result["confidence"],
-                    "source": "wiki",
-                    "name": word,
-                    "needs_disambiguation": False,
-                }
-
-        return {
-            "type": "unknown",
-            "confidence": 0.0,
-            "source": "none",
-            "name": word,
-            "needs_disambiguation": False,
-        }
+        pass
 
     def _disambiguate(self, word: str, context: str, person_info: dict) -> Optional[dict]:
         """
@@ -567,55 +443,13 @@ class EntityRegistry:
         Caches result.  If *auto_confirm* is ``False``, marks the entry
         as unconfirmed (needs user review).
         """
-        # Check cache (read-only — no mutation when allow_network is False)
-        cache = self._data.get("wiki_cache", {})
-        if word in cache:
-            return cache[word]
-
-        if not allow_network:
-            return {
-                "inferred_type": "unknown",
-                "confidence": 0.0,
-                "wiki_summary": None,
-                "wiki_title": None,
-                "word": word,
-                "confirmed": False,
-                "note": "network lookup disabled — pass allow_network=True to query Wikipedia",
-            }
-
-        # Network path — ensure wiki_cache key exists before writing
-        cache = self._data.setdefault("wiki_cache", {})
-        result = _wikipedia_lookup(word)
-        result.setdefault("word", word)
-        result.setdefault("confirmed", auto_confirm)
-
-        cache[word] = result
-        self.save()
-        return result
+        pass
 
     def confirm_research(
         self, word: str, entity_type: str, relationship: str = "", context: str = "personal"
     ):
         """Mark a researched word as confirmed and add to people registry."""
-        cache = self._data.get("wiki_cache", {})
-        if word in cache:
-            cache[word]["confirmed"] = True
-            cache[word]["confirmed_type"] = entity_type
-
-        if entity_type == "person":
-            self._data["people"][word] = {
-                "source": "wiki",
-                "contexts": [context],
-                "aliases": [],
-                "relationship": relationship,
-                "confidence": 0.90,
-            }
-            if word.lower() in COMMON_ENGLISH_WORDS:
-                flags = self._data.setdefault("ambiguous_flags", [])
-                if word.lower() not in flags:
-                    flags.append(word.lower())
-
-        self.save()
+        pass
 
     # ── Learn from sessions ──────────────────────────────────────────────────
 
@@ -628,39 +462,7 @@ class EntityRegistry:
         configured ``MempalaceConfig().entity_languages`` to match the
         locales used at ``mempalace init`` time.
         """
-        from mempalace.entity_detector import extract_candidates, score_entity, classify_entity
-
-        lines = text.splitlines()
-        candidates = extract_candidates(text, languages=languages)
-        new_candidates = []
-
-        for name, frequency in candidates.items():
-            # Skip if already known
-            if name in self.people or name in self.projects:
-                continue
-
-            scores = score_entity(name, text, lines, languages=languages)
-            entity = classify_entity(name, frequency, scores)
-
-            if entity["type"] == "person" and entity["confidence"] >= min_confidence:
-                self._data["people"][name] = {
-                    "source": "learned",
-                    "contexts": [self.mode if self.mode != "combo" else "personal"],
-                    "aliases": [],
-                    "relationship": "",
-                    "confidence": entity["confidence"],
-                    "seen_count": frequency,
-                }
-                if name.lower() in COMMON_ENGLISH_WORDS:
-                    flags = self._data.setdefault("ambiguous_flags", [])
-                    if name.lower() not in flags:
-                        flags.append(name.lower())
-                new_candidates.append(entity)
-
-        if new_candidates:
-            self.save()
-
-        return new_candidates
+        pass
 
     # ── Query helpers for retrieval ──────────────────────────────────────────
 
@@ -669,40 +471,14 @@ class EntityRegistry:
         Extract known person names from a query string.
         Returns list of canonical names found.
         """
-        found = []
-
-        for canonical, info in self.people.items():
-            names_to_check = [canonical] + info.get("aliases", [])
-            for name in names_to_check:
-                # Word boundary match
-                if re.search(rf"\b{re.escape(name)}\b", query, re.IGNORECASE):
-                    # For ambiguous words, check context
-                    if name.lower() in self.ambiguous_flags:
-                        result = self._disambiguate(name, query, info)
-                        if result and result["type"] == "person":
-                            if canonical not in found:
-                                found.append(canonical)
-                    else:
-                        if canonical not in found:
-                            found.append(canonical)
-        return found
+        pass
 
     def extract_unknown_candidates(self, query: str) -> list:
         """
         Find capitalized words in query that aren't in registry or common words.
         These are candidates for Wikipedia research.
         """
-        from .palace import _candidate_entity_words
-
-        candidates = _candidate_entity_words(query)
-        unknown = []
-        for word in set(candidates):
-            if word.lower() in COMMON_ENGLISH_WORDS:
-                continue
-            result = self.lookup(word)
-            if result["type"] == "unknown":
-                unknown.append(word)
-        return unknown
+        pass
 
     # ── Summary ──────────────────────────────────────────────────────────────
 

@@ -83,7 +83,7 @@ def t(key: str, **kwargs) -> str:
 
 def current_lang() -> str:
     """Return current language code."""
-    return _current_lang
+    pass
 
 
 def get_regex() -> dict:
@@ -92,9 +92,7 @@ def get_regex() -> dict:
     Keys: topic_pattern, stop_words, quote_pattern, action_pattern.
     Returns empty dict if no regex section in the language file.
     """
-    if not _strings:
-        load_lang("en")
-    return _strings.get("regex", {})
+    pass
 
 
 def _load_entity_section(lang: str) -> dict:

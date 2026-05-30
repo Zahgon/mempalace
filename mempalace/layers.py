@@ -197,46 +197,7 @@ class Layer2:
 
     def retrieve(self, wing: str = None, room: str = None, n_results: int = 10) -> str:
         """Retrieve drawers filtered by wing and/or room."""
-        try:
-            col = _get_collection(self.palace_path, create=False)
-        except Exception:
-            return "No palace found."
-
-        where = build_where_filter(wing, room)
-
-        kwargs = {"include": ["documents", "metadatas"], "limit": n_results}
-        if where:
-            kwargs["where"] = where
-
-        try:
-            results = col.get(**kwargs)
-        except Exception as e:
-            return f"Retrieval error: {e}"
-
-        docs = results.get("documents", [])
-        metas = results.get("metadatas", [])
-
-        if not docs:
-            label = f"wing={wing}" if wing else ""
-            if room:
-                label += f" room={room}" if label else f"room={room}"
-            return f"No drawers found for {label}."
-
-        lines = [f"## L2 — ON-DEMAND ({len(docs)} drawers)"]
-        for doc, meta in zip(docs[:n_results], metas[:n_results]):
-            meta = meta or {}
-            doc = doc or ""
-            room_name = meta.get("room", "?")
-            source = Path(meta.get("source_file", "")).name if meta.get("source_file") else ""
-            snippet = doc.strip().replace("\n", " ")
-            if len(snippet) > 300:
-                snippet = snippet[:297] + "..."
-            entry = f"  [{room_name}] {snippet}"
-            if source:
-                entry += f"  ({source})"
-            lines.append(entry)
-
-        return "\n".join(lines)
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -307,50 +268,7 @@ class Layer3:
         self, query: str, wing: str = None, room: str = None, n_results: int = 5
     ) -> list:
         """Return raw dicts instead of formatted text."""
-        try:
-            col = _get_collection(self.palace_path, create=False)
-        except Exception:
-            return []
-
-        where = build_where_filter(wing, room)
-
-        kwargs = {
-            "query_texts": [query],
-            "n_results": n_results,
-            "include": ["documents", "metadatas", "distances"],
-        }
-        if where:
-            kwargs["where"] = where
-
-        try:
-            results = col.query(**kwargs)
-        except Exception:
-            return []
-
-        hits = []
-        for doc, meta, dist in zip(
-            _first_or_empty(results, "documents"),
-            _first_or_empty(results, "metadatas"),
-            _first_or_empty(results, "distances"),
-        ):
-            # ChromaDB may return None for doc/meta when a drawer's HNSW entry
-            # exists but its metadata/document rows haven't been materialized
-            # (partial-flush states, mid-delete, schema upgrade boundaries).
-            # Degrade gracefully — the hit still appears with real distance;
-            # storage fields show their fallback where content is missing.
-            meta = meta or {}
-            doc = doc or ""
-            hits.append(
-                {
-                    "text": doc,
-                    "wing": meta.get("wing", "unknown"),
-                    "room": meta.get("room", "unknown"),
-                    "source_file": Path(meta.get("source_file", "?")).name,
-                    "similarity": round(1 - dist, 3),
-                    "metadata": meta,
-                }
-            )
-        return hits
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -401,7 +319,7 @@ class MemoryStack:
 
     def recall(self, wing: str = None, room: str = None, n_results: int = 10) -> str:
         """On-demand L2 retrieval filtered by wing/room."""
-        return self.l2.retrieve(wing=wing, room=room, n_results=n_results)
+        pass
 
     def search(self, query: str, wing: str = None, room: str = None, n_results: int = 5) -> str:
         """Deep L3 semantic search."""
@@ -446,15 +364,7 @@ if __name__ == "__main__":
     import json
 
     def usage():
-        print("layers.py — 4-Layer Memory Stack")
-        print()
-        print("Usage:")
-        print("  python layers.py wake-up              Show L0 + L1")
-        print("  python layers.py wake-up --wing=NAME  Wake-up for a specific project")
-        print("  python layers.py recall --wing=NAME   On-demand L2 retrieval")
-        print("  python layers.py search <query>       Deep L3 search")
-        print("  python layers.py status               Show layer status")
-        sys.exit(0)
+        pass
 
     if len(sys.argv) < 2:
         usage()
